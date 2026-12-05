@@ -352,9 +352,9 @@ function drawCoverStation(ts){
     var sPts;
     if (zf > 0.7){
       sPts = [P(BXS, BY, zS), P(BXS, BYF, zS), P(BXS, BYR, topNear),
-              P(BXS, BYT, topNear + 0.70), P(BXS, BYT, zEnd - 0.70), P(BXS, BY, zEnd - 0.70)];
+              P(BXS, BYT, topNear + 0.70), P(BXS, BYT, zEnd), P(BXS, BY, zEnd)];
     } else {
-      sPts = [P(BXS, BY, zS), P(BXS, BYT, Math.max(topNear, zS)), P(BXS, BYT, zEnd - 0.70), P(BXS, BY, zEnd - 0.70)];
+      sPts = [P(BXS, BY, zS), P(BXS, BYT, Math.max(topNear, zS)), P(BXS, BYT, zEnd), P(BXS, BY, zEnd)];
     }
     var bodyG = ctx.createLinearGradient(0, P(BXS, BYT, 9)[1], 0, P(BXS, BY, 9)[1]);
     bodyG.addColorStop(0, '#f8fbfe');
@@ -364,15 +364,15 @@ function drawCoverStation(ts){
 
     /* 车顶压边 */
     poly([P(BXS, BYR - 0.06, Math.max(topNear, zS)), P(BXS, BYT, Math.max(topNear, zS)),
-          P(BXS, BYT, zEnd - 0.70), P(BXS, BYR - 0.06, zEnd - 0.70)], 'rgba(96,110,126,0.8)');
+          P(BXS, BYT, zEnd), P(BXS, BYR - 0.06, zEnd)], 'rgba(96,110,126,0.8)');
     /* 窗带 */
     poly([P(BXS - 0.01, BYW0, Math.max(topNear, zS)), P(BXS - 0.01, BYW1, Math.max(topNear, zS)),
-          P(BXS - 0.01, BYW1, zEnd - 0.70), P(BXS - 0.01, BYW0, zEnd - 0.70)], 'rgba(32,44,56,0.92)');
+          P(BXS - 0.01, BYW1, zEnd), P(BXS - 0.01, BYW0, zEnd)], 'rgba(32,44,56,0.92)');
     poly([P(BXS - 0.015, BYW1 - 0.12, Math.max(topNear, zS)), P(BXS - 0.015, BYW1, Math.max(topNear, zS)),
-          P(BXS - 0.015, BYW1, zEnd - 0.70), P(BXS - 0.015, BYW1 - 0.12, zEnd - 0.70)], 'rgba(160,198,226,0.16)');
+          P(BXS - 0.015, BYW1, zEnd), P(BXS - 0.015, BYW1 - 0.12, zEnd)], 'rgba(160,198,226,0.16)');
     /* 蓝色腰线 */
     poly([P(BXS - 0.01, 0.68, Math.max(topNear, zS)), P(BXS - 0.01, 0.88, Math.max(topNear, zS)),
-          P(BXS - 0.01, 0.88, zEnd - 0.70), P(BXS - 0.01, 0.68, zEnd - 0.70)], 'rgba(34,102,166,0.95)');
+          P(BXS - 0.01, 0.88, zEnd), P(BXS - 0.01, 0.68, zEnd)], 'rgba(34,102,166,0.95)');
 
     /* 车门（双扇滑门） */
     for (var d = 0; d < 5; d++){
@@ -419,17 +419,17 @@ function drawCoverStation(ts){
       }
     }
 
-    /* 车尾：与车头同款，只是朝向相反（镜像） */
-    if (zEnd > 1.0){
-      var zT = zEnd, zTC = zEnd - 0.60;
-      /* 分层面：尾裙 */
+    /* 车尾：把车头掉个头接在车体末端（向外延伸，不吃掉车体） */
+    if (zEnd > 0.6){
+      var zT = zEnd + 0.70, zTC = zT - 0.60;
+      /* 尾端下裙（竖直截面） */
       poly([P(BXL, BY, zT), P(BXR, BY, zT), P(BXR, BYF, zT), P(BXL, BYF, zT)], '#eaf1f7', 'rgba(56,70,84,0.85)', 1);
-      /* 斜置挡风玻璃 */
+      /* 斜置挡风玻璃（与车头同形，方向相反） */
       poly([P(BXL, BYF, zT), P(BXR, BYF, zT), P(BXR, BYR, zTC), P(BXL, BYR, zTC)], 'rgba(22,34,46,0.97)', 'rgba(150,172,192,0.8)', 1.4);
-      poly([P(BXL + 0.14, BYF + 0.16, zT - 0.02), P(BXR - 0.20, BYF + 0.16, zT - 0.02),
-            P(BXR - 0.20, BYR - 0.14, zTC + 0.06), P(BXL + 0.14, BYR - 0.14, zTC + 0.06)], 'rgba(176,206,232,0.24)');
+      poly([P(BXL + 0.14, BYF + 0.16, zT - 0.06), P(BXR - 0.20, BYF + 0.16, zT - 0.06),
+            P(BXR - 0.20, BYR - 0.14, zTC + 0.04), P(BXL + 0.14, BYR - 0.14, zTC + 0.04)], 'rgba(176,206,232,0.24)');
       /* 车顶斜面 */
-      poly([P(BXL, BYR, zTC), P(BXR, BYR, zTC), P(BXR, BYT, zEnd - 0.70), P(BXL, BYT, zEnd - 0.70)], 'rgba(200,208,216,0.92)', 'rgba(90,104,120,0.5)', 1);
+      poly([P(BXL, BYR, zTC), P(BXR, BYR, zTC), P(BXR, BYT, zEnd), P(BXL, BYT, zEnd)], 'rgba(200,208,216,0.92)', 'rgba(90,104,120,0.5)', 1);
       /* 尾脸腰线 */
       poly([P(BXL, 0.66, zT), P(BXR, 0.66, zT), P(BXR, 0.88, zT), P(BXL, 0.88, zT)], 'rgba(34,102,166,0.92)');
       poly([P(BXL, BY, zT), P(BXR, BY, zT), P(BXR, 0.40, zT), P(BXL, 0.40, zT)], 'rgba(126,138,150,0.42)');
