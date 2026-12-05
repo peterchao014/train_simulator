@@ -2,6 +2,7 @@
 'use strict';
 
 function update(dt){
+  if (game.paused) return;      // 暂停：物理与计时全部冻结
   var n = game.notch;
   var a = 0;
   if (n > 0){

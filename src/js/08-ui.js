@@ -264,3 +264,61 @@ function drawAbout(ts){
     txt('上下滑动查看', gW * 0.5, bottom - gH * 0.035, gH * 0.032, 'rgba(140,175,205,0.5)', 'center', 500);
   }
 }
+
+
+/* ============================================================
+   驾驶中的暂停按钮与暂停面板
+   ============================================================ */
+function pauseBtnGeom(){
+  var h = gH * 0.070, w = h * 1.34;
+  return { x: gH * 0.032, y: gH * 0.030, w: w, h: h };
+}
+
+function drawPauseBtn(){
+  var r = pauseBtnGeom();
+  rr(r.x, r.y, r.w, r.h, r.h * 0.30);
+  ctx.fillStyle = 'rgba(8,13,19,0.62)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(150,196,228,0.34)';
+  ctx.lineWidth = 1.4; ctx.stroke();
+  var bw = r.w * 0.115, bh = r.h * 0.50, cy = r.y + r.h / 2;
+  ctx.fillStyle = 'rgba(216,234,248,0.92)';
+  rr(r.x + r.w * 0.355 - bw / 2, cy - bh / 2, bw, bh, bw * 0.35); ctx.fill();
+  rr(r.x + r.w * 0.645 - bw / 2, cy - bh / 2, bw, bh, bw * 0.35); ctx.fill();
+}
+
+function pauseGeom(){
+  var pw = Math.min(gW * 0.66, gH * 1.70), ph = gH * 0.60;
+  var px = (gW - pw) / 2, py = (gH - ph) / 2;
+  var bw = pw * 0.66, bh = ph * 0.162, gap = ph * 0.072;
+  var bx = px + (pw - bw) / 2;
+  var y0 = py + ph * 0.295;
+  return {
+    panel: { x: px, y: py, w: pw, h: ph },
+    resume:  { x: bx, y: y0, w: bw, h: bh },
+    restart: { x: bx, y: y0 + bh + gap, w: bw, h: bh },
+    home:    { x: bx, y: y0 + (bh + gap) * 2, w: bw, h: bh }
+  };
+}
+
+function drawPausePanel(){
+  var G = pauseGeom(), P0 = G.panel;
+  ctx.fillStyle = 'rgba(4,7,11,0.74)';
+  ctx.fillRect(0, 0, gW, gH);
+
+  rr(P0.x, P0.y, P0.w, P0.h, gH * 0.045);
+  var lg = ctx.createLinearGradient(0, P0.y, 0, P0.y + P0.h);
+  lg.addColorStop(0, 'rgba(20,32,44,0.96)');
+  lg.addColorStop(1, 'rgba(9,15,21,0.96)');
+  ctx.fillStyle = lg; ctx.fill();
+  ctx.strokeStyle = 'rgba(120,182,220,0.34)';
+  ctx.lineWidth = 1.6; ctx.stroke();
+
+  txt('已暂停', P0.x + P0.w / 2, P0.y + P0.h * 0.145, gH * 0.062, '#eaf4ff', 'center', 800);
+  txt('列车已停表，随时可以继续', P0.x + P0.w / 2, P0.y + P0.h * 0.225, gH * 0.026,
+      'rgba(150,186,212,0.75)', 'center', 500);
+
+  drawButton(G.resume, '继续', 'primary', 0);
+  drawButton(G.restart, '重来', 'ghost', 0);
+  drawButton(G.home, '返回主菜单', 'ghost', 0);
+}

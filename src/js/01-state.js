@@ -23,6 +23,7 @@ var game = {
   msg: '', msgColor: '#9fe8ff', msgT: -9999,
   screen: 'menu',     // menu / about / play / select / route
   city: '', env: null, rain: false, wiper: false, over: 0, pickCity: '',
+  paused: false,      // 暂停面板
   aboutScroll: 0      // “关于”页的滚动量（px）
 };
 
@@ -80,7 +81,7 @@ function startCity(c){
   game.v = 0; game.notch = 0; game.stations = 0; game.plats = [];
   game.door = 'open'; game.doorP = 1; game.dwell = 0; game.dwellReady = false;
   game.stoppedAt = true; game.moving = false; game.holdStop = false;
-  game.dwellNeed = 5; game.closeHinted = false;
+  game.dwellNeed = 5; game.closeHinted = false; game.paused = false;
   game.screen = 'play'; lastT = 0;
 }
 

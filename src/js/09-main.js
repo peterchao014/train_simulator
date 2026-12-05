@@ -114,6 +114,14 @@ window.addEventListener('pointerdown', function(e){
     else { aboutDrag = true; aboutLastY = p[1]; }
     e.preventDefault(); return;
   }
+  if (game.paused){
+    var PG = pauseGeom();
+    if (inRect(PG.resume, p, gH * 0.012)){ game.paused = false; lastT = 0; }
+    else if (inRect(PG.restart, p, gH * 0.012)){ startCity(game.city || '北京'); }
+    else if (inRect(PG.home, p, gH * 0.012)){ game.paused = false; game.screen = 'menu'; lastT = 0; }
+    e.preventDefault(); return;
+  }
+  if (inRect(pauseBtnGeom(), p, gH * 0.012)){ game.paused = true; e.preventDefault(); return; }
   if (inRect(wiperGeom(), p, gH * 0.012)){
     game.wiper = !game.wiper;
     e.preventDefault(); return;

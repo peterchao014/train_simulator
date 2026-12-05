@@ -573,6 +573,10 @@ function drawHUD(now){
       ctx.globalAlpha = 1;
     }
   }
+
+  // 左上角暂停按钮；暂停时盖一层菜单
+  drawPauseBtn();
+  if (game.paused) drawPausePanel();
 }
 
 /* ============================================================
