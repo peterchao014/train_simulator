@@ -836,27 +836,39 @@ function drawWorld(){
   var over = envAt(game.dist + 2);
   game.over = over;
   OVST = (over >= 0.9);
+  function drawTunnelScene(){
+    drawBands();
+    drawWallLines();
+    var wg = ctx.createLinearGradient(0, cyS - gH * 0.36, 0, gH);
+    wg.addColorStop(0, 'rgba(120,150,180,0.12)');
+    wg.addColorStop(0.45, 'rgba(0,0,0,0.10)');
+    wg.addColorStop(1, 'rgba(0,0,0,0.62)');
+    ctx.fillStyle = wg;
+    ctx.fillRect(0, 0, gW, gH);
+  }
+
   if (over >= 0.9){
     drawOutdoor(over);
+  } else if (over > 0.02){
+    /* 出洞过渡：外面先画，隧道整层画到离屏再按 1-over 淡出，不硬切 */
+    drawOutdoor(over);
+    var realCtx = tunnelLayerBegin();
+    drawTunnelScene();
+    tunnelLayerEnd(realCtx);
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = clamp(1 - over * 1.02, 0, 1);
+    ctx.drawImage(tunCv, 0, 0, gW, gH);
+    ctx.restore();
   } else {
-  drawBands();
-  drawWallLines();
-
-  // 墙面明暗（顶部受灯照更亮）
-  var wg = ctx.createLinearGradient(0, cyS - gH * 0.36, 0, gH);
-  wg.addColorStop(0, 'rgba(120,150,180,0.12)');
-  wg.addColorStop(0.45, 'rgba(0,0,0,0.10)');
-  wg.addColorStop(1, 'rgba(0,0,0,0.62)');
-  ctx.fillStyle = wg;
-  ctx.fillRect(0, 0, gW, gH);
-
+    drawTunnelScene();
   }
   drawVignette();
   drawFloor();
   drawWalkway();
   drawTies();
   drawRails();
-  if (over < 0.9){
+  if (over < 0.25){
     drawLamps();
     drawWires();
   }
@@ -871,7 +883,7 @@ function drawWorld(){
   ctx.globalCompositeOperation = 'source-over';
 
   // 隧道深处压暗，强化纵深感
-  if (over < 0.9){
+  if (over < 0.25){
     var dg = ctx.createRadialGradient(cxS, cyS, 0, cxS, cyS, gH * 0.34);
     dg.addColorStop(0, 'rgba(0,0,0,0.55)');
     dg.addColorStop(0.55, 'rgba(0,0,0,0.20)');

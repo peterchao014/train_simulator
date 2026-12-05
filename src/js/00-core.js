@@ -59,6 +59,25 @@ function OFF(d){ return 32 * Math.sin(d * 0.0015) + 8 * Math.sin(d * 0.0043 + 1.
 /* 透视投影：局部横向坐标 lx、相对地面高度 y、前方距离 z */
 
 var LIFT_NOW = 0;      // 相机所在里程的轨道高程（爬坡时不断变化）
+
+/* 过渡期把隧道画到离屏画布上，再整层淡出，避免出洞时硬切 */
+var tunCv = null, tunCtx = null;
+function tunnelLayerBegin(){
+  if (!tunCv){
+    tunCv = document.createElement('canvas');
+    tunCtx = tunCv.getContext('2d');
+  }
+  if (tunCv.width !== cv.width || tunCv.height !== cv.height){
+    tunCv.width = cv.width; tunCv.height = cv.height;
+  }
+  tunCtx.setTransform(1, 0, 0, 1, 0, 0);
+  tunCtx.clearRect(0, 0, tunCv.width, tunCv.height);
+  tunCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  var real = ctx;
+  ctx = tunCtx;
+  return real;
+}
+function tunnelLayerEnd(real){ ctx = real; }
 function P(lx, y, z){
   var off = OFF(game.dist + z) - camOff;
   var x = lx + off;

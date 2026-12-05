@@ -59,23 +59,24 @@ function nextStationAfter(d){
    ============================================================ */
 var RAMP_LEN = 150, RAMP_H = 11.0, RAMP_TOP_BACK = 80;
 
-/* 当前里程是否处在坡道上：返回 {k, s, top, lift} */
+/* 坡道剖面：坡脚 → 坡顶线性升到 RAMP_H，坡顶之后一直保持在高架上 */
 function rampAt(d){
   if (!game.env) return null;
+  var hit = null;
   for (var i = 0; i < game.env.length - 1; i++){
     if (game.env[i] !== 0 || game.env[i + 1] !== 1) continue;
     var b = stationPos(i + 1);
     var top = b - RAMP_TOP_BACK;
     var s0 = top - RAMP_LEN;
-    if (d < s0) return null;
+    if (d < s0) continue;
     if (d <= top){
       var k0 = (d - s0) / RAMP_LEN;
-      return { k: k0, s: s0, top: top, lift: RAMP_H * (k0 * k0 * (3 - 2 * k0)) };
+      hit = { k: k0, s: s0, top: top, lift: RAMP_H * (k0 * k0 * (3 - 2 * k0)) };
+    } else {
+      hit = { k: 1, s: s0, top: top, lift: RAMP_H };
     }
-    if (d <= top + 140) return { k: 1, s: s0, top: top, lift: RAMP_H };
-    return null;
   }
-  return null;
+  return hit;
 }
 
 function liftAt(d){
@@ -89,7 +90,7 @@ function envAt(d){
   var r = rampAt(d);
   if (r){
     if (r.k >= 0.999) return 1;
-    return clamp((r.k - 0.35) / 0.65, 0, 1);
+    return clamp((r.k - 0.92) / 0.08, 0, 1);
   }
   var i = Math.floor((d - STATION0) / STATION_GAP);
   if (i < 0) i = 0;
