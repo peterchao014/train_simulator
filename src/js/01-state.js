@@ -67,14 +67,14 @@ function envAt(d){
 
 /* 雨 / 雨刮 */
 
-var RAIN = { drops: [], on: false, wipe: 0 };
+var RAIN = { drops: [], on: false, wipe: 0, clear: 0, phase: 0 };
 
 function startCity(c){
   var C = CITIES[c];
   game.city = c;
   game.env = C.env.slice();
   game.rain = (C.env.indexOf(1) >= 0) ? (Math.random() < 0.5) : false;
-  RAIN.on = game.rain; RAIN.drops.length = 0; RAIN.wipe = 0;
+  RAIN.on = game.rain; RAIN.drops.length = 0; RAIN.wipe = 0; RAIN.clear = 0; RAIN.phase = 0;
   game.wiper = false;
   game.dist = STATION0; game.odoBase = STATION0; game.nextStop = STATION0;
   game.v = 0; game.notch = 0; game.stations = 0; game.plats = [];

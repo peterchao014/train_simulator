@@ -128,26 +128,74 @@ function glassQuad(){
 }
 
 function updateRain(dt){
-  if (RAIN.on && game.over > 0.30){
-    if (RAIN.drops.length < 110 && Math.random() < dt * 24){
-      RAIN.drops.push({ u: Math.random(), v: Math.random() * 0.85, a: 0.55, s: 0.4 + Math.random() * 0.9, r: 2 + Math.random() * 3 });
+  var raining = RAIN.on && game.over > 0.30;
+  if (raining){
+    if (RAIN.drops.length < 120 && Math.random() < dt * 26){
+      RAIN.drops.push({ u: Math.random(), v: Math.random() * 0.90, a: 0.5 + Math.random() * 0.22,
+                        s: 0.4 + Math.random() * 0.9, r: 1.6 + Math.random() * 2.6 });
     }
   }
   for (var i = RAIN.drops.length - 1; i >= 0; i--){
     var d = RAIN.drops[i];
     d.v += dt * 0.030 * d.s;
-    if (d.v > 1.02){ d.v = -0.04; d.u = Math.random(); }
-    if (game.wiper){
-      var ph = 0.5 - 0.5 * Math.cos(RAIN.wipe * 2.6);
-      if (Math.abs(d.u - ph) < 0.12) d.a -= dt * 0.85;
-    }
-    if (d.a <= 0.02) RAIN.drops.splice(i, 1);
+    if (d.v > 1.02){ d.v = -0.05; d.u = Math.random(); }
   }
-  if (game.wiper) RAIN.wipe += dt;
+  /* 玻璃清晰度：开雨刮慢慢变清，关掉后又慢慢蒙上水 */
+  if (game.wiper){
+    RAIN.clear = Math.min(1, RAIN.clear + dt / 2.6);
+  } else if (raining){
+    RAIN.clear = Math.max(0, RAIN.clear - dt / 3.8);
+  } else {
+    RAIN.clear = Math.max(0, RAIN.clear - dt / 3.0);
+  }
+  if (RAIN.clear > 0.995) RAIN.drops.length = 0;
+
+  /* 摆臂角度：开雨刮时往复摆动，关掉时平滑回位 */
+  if (game.wiper){
+    RAIN.wipe += dt;
+    var ph = 0.5 - 0.5 * Math.cos(RAIN.wipe * 2.3);
+    RAIN.phase += (ph - RAIN.phase) * Math.min(1, dt * 9);
+  } else {
+    RAIN.phase += (0 - RAIN.phase) * Math.min(1, dt * 3.4);
+  }
+}
+
+/* 两支雨刮的摆角：左支斜放、右支横放，同步上摆 */
+function wiperAngles(){
+  var ph = RAIN.phase;
+  return { left: -18 - 54 * ph, right: 178 + 74 * ph };
+}
+
+function drawWiperArm(x0, x1, y0, y1, wid, hgt, pivotU, angDeg, len){
+  var px = x0 + wid * pivotU, py = y1 - hgt * 0.012;
+  var rad = angDeg * Math.PI / 180;
+  var ca = Math.cos(rad), sa = Math.sin(rad);
+  var tx = px + ca * len, ty = py + sa * len;
+
+  ctx.lineCap = 'round';
+  // 摆臂：从转轴到刮片起点
+  ctx.strokeStyle = 'rgba(14,18,24,0.92)';
+  ctx.lineWidth = Math.max(2.2, hgt * 0.016);
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + ca * len * 0.44, py + sa * len * 0.44); ctx.stroke();
+  ctx.strokeStyle = 'rgba(104,120,138,0.55)';
+  ctx.lineWidth = Math.max(1.1, hgt * 0.008);
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + ca * len * 0.44, py + sa * len * 0.44); ctx.stroke();
+
+  // 刮片（贴在玻璃上的一条）：外侧 40%→100%
+  var bx = px + ca * len * 0.40, by = py + sa * len * 0.40;
+  ctx.strokeStyle = 'rgba(12,16,22,0.95)';
+  ctx.lineWidth = Math.max(4, hgt * 0.024);
+  ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.stroke();
+  ctx.strokeStyle = 'rgba(138,156,176,0.55)';
+  ctx.lineWidth = Math.max(1.6, hgt * 0.009);
+  ctx.beginPath(); ctx.moveTo(bx + ca * 1.2, by + sa * 1.2); ctx.lineTo(tx - ca * 1.6, ty - sa * 1.6); ctx.stroke();
+
+  // 转轴
+  ctx.fillStyle = 'rgba(18,22,28,0.92)';
+  ctx.beginPath(); ctx.arc(px, py, Math.max(2.4, hgt * 0.014), 0, 6.2832); ctx.fill();
 }
 
 function drawWindshieldRain(){
-  if (!RAIN.drops.length && !game.wiper) return;
   var q = glassQuad();
   var x0 = q[0][0], x1 = q[1][0], y0 = q[0][1], y1 = q[2][1];
   var wid = x1 - x0, hgt = y1 - y0;
@@ -156,28 +204,33 @@ function drawWindshieldRain(){
   ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[1][0], q[1][1]);
   ctx.lineTo(q[2][0], q[2][1]); ctx.lineTo(q[3][0], q[3][1]);
   ctx.closePath(); ctx.clip();
-  for (var i = 0; i < RAIN.drops.length; i++){
-    var d = RAIN.drops[i];
-    var x = x0 + wid * d.u, y = y0 + hgt * d.v;
-    ctx.globalAlpha = Math.min(0.8, Math.max(0.04, d.a));
-    ctx.fillStyle = 'rgba(222,238,250,0.95)';
-    ctx.beginPath(); ctx.ellipse(x, y, d.r * 0.78, d.r, 0, 0, 6.2832); ctx.fill();
-    ctx.globalAlpha = Math.min(0.95, d.a * 1.3);
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
-    ctx.beginPath(); ctx.ellipse(x - d.r * 0.24, y - d.r * 0.34, d.r * 0.2, d.r * 0.26, 0, 0, 6.2832); ctx.fill();
+
+  /* 水滴：透明度受“玻璃清晰度”控制，刮干净后彻底消失，重新淋雨再慢慢显现 */
+  var vis = 1 - RAIN.clear;
+  if (vis > 0.01){
+    for (var i = 0; i < RAIN.drops.length; i++){
+      var d = RAIN.drops[i];
+      var x = x0 + wid * d.u, y = y0 + hgt * d.v;
+      var al = d.a * vis;
+      if (al < 0.02) continue;
+      ctx.globalAlpha = Math.min(0.55, al * 0.9);
+      ctx.fillStyle = 'rgba(96,116,138,0.9)';
+      ctx.beginPath(); ctx.ellipse(x, y + d.r * 0.10, d.r * 0.86, d.r * 1.06, 0, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = Math.min(0.90, al * 1.35);
+      ctx.fillStyle = 'rgba(226,242,252,0.95)';
+      ctx.beginPath(); ctx.ellipse(x, y, d.r * 0.72, d.r, 0, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = Math.min(0.98, al * 1.8);
+      ctx.fillStyle = 'rgba(255,255,255,1)';
+      ctx.beginPath(); ctx.ellipse(x - d.r * 0.24, y - d.r * 0.34, d.r * 0.19, d.r * 0.25, 0, 0, 6.2832); ctx.fill();
+    }
   }
   ctx.globalAlpha = 1;
-  if (game.wiper){
-    var ph = 0.5 - 0.5 * Math.cos(RAIN.wipe * 2.6);
-    var px = x0 + wid * 0.5, py = y1 + hgt * 0.14;
-    var tx = x0 + wid * ph, ty = y0 - hgt * 0.03;
-    ctx.strokeStyle = 'rgba(18,22,28,0.9)';
-    ctx.lineWidth = Math.max(3, hgt * 0.022);
-    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
-    ctx.strokeStyle = 'rgba(96,108,124,0.85)';
-    ctx.lineWidth = Math.max(2, hgt * 0.012);
-    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
-  }
+
+  /* 左右两支雨刮：左边斜放、右边横放，开启时一起上摆 */
+  var angs = wiperAngles();
+  var len = Math.min(wid * 0.47, hgt * 1.05);
+  drawWiperArm(x0, x1, y0, y1, wid, hgt, 0.11, angs.left, len);
+  drawWiperArm(x0, x1, y0, y1, wid, hgt, 0.89, angs.right, len);
   ctx.restore();
 }
 
