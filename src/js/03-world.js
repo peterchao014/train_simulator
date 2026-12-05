@@ -517,6 +517,10 @@ function drawPlatform(){
   var CEIL  = [212, 216, 220];   // 站台顶棚
   var YEL   = [226, 184, 62];    // 盲道/安全线
 
+  /* 露天站最前 24m / 最后 24m 的侧墙做成玻璃 */
+  var gFr1 = stS + PLAT_IN, gFr2 = gFr1 + 24;
+  var gTl2 = stE - 1.0, gTl1 = gTl2 - 24;
+
   /* 面片按“世界里程”切分：明暗随里程固定，列车前进时不会出现跟着车走的亮暗带 */
   var step = 2.2;
   var wSeg0 = Math.floor((game.dist + zA) / step) * step;
@@ -530,9 +534,55 @@ function drawPlatform(){
     var sh = 1 - f * 0.95;
     quadZ(2.795, 0.00, 2.795, 0.950, z, z2, EDGE, sh * 0.9);   // 边缘立面
     quadZ(2.80, 0.952, 5.60, 0.952, z, z2, FLOOR, sh);          // 台面
-    quadZ(5.598, 0.952, 5.598, OVST ? 1.62 : 2.93, z, z2, WALL, sh);   // 后墙（露天为矮墙）
+    /* 地面站：最前端/最尾端两侧墙改成半高透明玻璃（带黑框） */
+    var wzc = game.dist + (z + z2) * 0.5;
+    var gEndGlass = OVST && (wzc < gFr2 || wzc > gTl1);
+    if (gEndGlass){
+      quad4p(P(5.598, 0.952, z), P(5.598, 1.286, z), P(5.598, 1.286, z2), P(5.598, 0.952, z2),
+             'rgba(206,230,246,0.42)', 1);
+    } else {
+      quadZ(5.598, 0.952, 5.598, OVST ? 1.62 : 2.93, z, z2, WALL, sh);   // 后墙（露天为矮墙）
+    }
     if (!OVST) quadZ(3.25, 3.35, 5.598, 2.95, z, z2, CEIL, sh * 0.94);   // 站台顶棚（地下才有）
     quadZ(2.86, 0.958, 3.24, 0.958, z, z2, YEL, sh);             // 安全线
+  }
+
+  /* 露天站两端：站台端头各加一道半高玻璃栏板（黑框） */
+  if (OVST){
+    var eZ = [stS + PLAT_IN + 0.4, stE - 0.5];
+    for (var ei2 = 0; ei2 < 2; ei2++){
+      var ze = eZ[ei2] - game.dist;
+      if (ze < 1.0 || ze > 62) continue;
+      var fogE = 1 - fog(ze) * 0.7;
+      quad4p(P(2.80, 0.952, ze), P(5.60, 0.952, ze), P(5.60, 1.286, ze), P(2.80, 1.286, ze),
+             'rgba(206,230,246,' + (0.34 * fogE).toFixed(2) + ')', 1);
+      /* 上下黑框 */
+      quad4p(P(2.80, 1.286, ze), P(5.60, 1.286, ze), P(5.60, 1.348, ze), P(2.80, 1.348, ze), 'rgba(24,27,32,0.96)', 1);
+      quad4p(P(2.80, 0.952, ze), P(5.60, 0.952, ze), P(5.60, 1.010, ze), P(2.80, 1.010, ze), 'rgba(24,27,32,0.96)', 1);
+      /* 立柱 */
+      for (var px2 = 2.80; px2 <= 5.601; px2 += 1.12){
+        quad4p(P(px2 - 0.035, 0.952, ze), P(px2 + 0.035, 0.952, ze),
+               P(px2 + 0.035, 1.348, ze), P(px2 - 0.035, 1.348, ze), 'rgba(24,27,32,0.96)', 1);
+      }
+    }
+  }
+
+  /* 玻璃带黑框：上下横框 + 每 2m 一根立柱（世界里程锚定） */
+  if (OVST){
+    var FZS = [[gFr1, gFr2], [gTl1, gTl2]];
+    for (var fzi = 0; fzi < 2; fzi++){
+      var fz1 = Math.max(FZS[fzi][0] - game.dist, 0.9);
+      var fz2 = Math.min(FZS[fzi][1] - game.dist, 70);
+      if (fz2 <= fz1) continue;
+      quadZ(5.596, 1.286, 5.596, 1.336, fz1, fz2, [24, 27, 32], 1);
+      quadZ(5.596, 0.952, 5.596, 1.000, fz1, fz2, [24, 27, 32], 1);
+      var w0p = Math.ceil(FZS[fzi][0] / 2.0) * 2.0;
+      for (var wp = w0p; wp <= FZS[fzi][1]; wp += 2.0){
+        var zz1 = wp - game.dist;
+        if (zz1 < 0.9 || zz1 > 70) continue;
+        quadZ(5.596, 0.952, 5.596, 1.336, zz1 - 0.055, zz1 + 0.055, [24, 27, 32], 1);
+      }
+    }
   }
 
   /* 瓷砖缝与墙缝：全部按世界里程取样，逐段按距离淡出

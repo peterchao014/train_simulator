@@ -32,6 +32,38 @@ function drawOutdoor(over){
   ctx.fillStyle = hz;
   ctx.fillRect(0, hy, gW, gH - hy);
 
+  /* 高架桥桥面：白色砖瓦铺满，一直铺到两侧栏杆（按距离分段压深，避免一片死白） */
+  var DZS = [2, 3, 4.2, 5.8, 7.8, 10.5, 14, 19, 25, 33, 43, 56, 72, 96];
+  for (var dz2 = 0; dz2 < DZS.length - 1; dz2++){
+    var sd2 = 1 - fog((DZS[dz2] + DZS[dz2 + 1]) * 0.5) * (rainy ? 0.72 : 0.58);
+    var br = [233, 235, 238];
+    if (rainy) br = [212, 216, 221];
+    var col2 = 'rgb(' + Math.round(br[0] * sd2) + ',' + Math.round(br[1] * sd2) + ',' + Math.round(br[2] * sd2) + ')';
+    quad4p(P(-5.15, 0.0, DZS[dz2]), P(-5.15, 0.0, DZS[dz2 + 1]),
+           P(5.0, 0.0, DZS[dz2 + 1]), P(5.0, 0.0, DZS[dz2]), col2, 1);
+  }
+  /* 砖缝：纵向按 x 定，横向按世界里程定，随车滚动 */
+  var DKI = rainy ? 0.34 : 0.26;
+  for (var bxp = -4.55; bxp <= 4.5; bxp += 1.15){
+    var ba = P(bxp, 0.004, 2.2), bb = P(bxp, 0.004, 96);
+    ctx.globalAlpha = DKI * 0.7;
+    ctx.strokeStyle = '#9aa6b2';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(ba[0], ba[1]); ctx.lineTo(bb[0], bb[1]); ctx.stroke();
+  }
+  var wbd = Math.floor((game.dist + 2.0) / 2.0) * 2.0;
+  for (var kb = 0; kb < 48; kb++){
+    var wz2 = wbd + kb * 2.0;
+    var zb2 = wz2 - game.dist;
+    if (zb2 < 2.0) continue;
+    if (zb2 > 96) break;
+    var c1b = P(-5.15, 0.004, zb2), c2b = P(5.0, 0.004, zb2);
+    ctx.globalAlpha = DKI * (1 - ((zb2 - 2) / 94) * 0.55);
+    ctx.strokeStyle = '#9aa6b2';
+    ctx.beginPath(); ctx.moveTo(c1b[0], c1b[1]); ctx.lineTo(c2b[0], c2b[1]); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
   /* 高架桥护栏：墙身连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走 */
   quad4p(P(-5.15, 0, 2), P(-5.15, 1.20, 2), P(-5.15, 1.20, 96), P(-5.15, 0, 96), 'rgba(210,217,224,0.97)', 1);
   quad4p(P(-5.15, 1.20, 2), P(-5.15, 1.34, 2), P(-5.15, 1.34, 96), P(-5.15, 1.20, 96), 'rgba(176,186,196,0.97)', 1);
