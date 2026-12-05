@@ -1,0 +1,185 @@
+/* 地铁驾驶模拟器 · 模块：01-state.js */
+'use strict';
+
+var OVST = false;   // 当前为露天高架站
+
+var game = {
+  v: 0,              // 车速 m/s
+  notch: 0,          // 手柄级位：-30..100
+  dist: 1000,        // 累计里程 m（出生即停在停车标上）
+  odoBase: 1000,     // 里程表零点（HUD 从这里开始计 0）
+  nextStop: 1000,    // 下一站停车标里程 m（同时也是站台末端）
+  stations: 0,
+  moving: false,
+  holdStop: false,   // 本站已完成开关门，站台/停车标保持
+  stoppedAt: true,   // 出生即停在停车标
+  dwellNeed: 5,      // 本站开门后需等待的秒数（首次 5s，之后 3.5s）
+  door: 'open',      // 出生时车门已打开
+  doorP: 1,          // 门开度 0..1
+  dwell: 0,          // 开门后的停留时间
+  dwellReady: false,
+  closeHinted: false, // 关门提示只弹一次
+  plats: [],          // 已存在过的站台世界里程区间（驶离时短期保留，避免站台突然消失）
+  msg: '', msgColor: '#9fe8ff', msgT: -9999,
+  screen: 'menu',     // menu / about / play / select / route
+  city: '', env: null, rain: false, wiper: false, over: 0, pickCity: '',
+  aboutScroll: 0      // “关于”页的滚动量（px）
+};
+
+var VMAX = 33.3;     // ≈120 km/h
+
+var STOP_BACK = 5;   // 停车标比站台末端（端墙）靠后 5m
+
+var DOOR_WAIT = 3.5; // 常规开门后必须等待的时间（秒）
+
+/* ---------- 城市 / 线路 / 地上地下环境 ---------- */
+
+var CITIES = {
+  '北京': { env: [0,0,0,1,1,1], names: ['国贸','建国门','东单','西直门','知春路','回龙观'], desc: '前 3 站地下 · 后 3 站高架' },
+  '上海': { env: [0,0,0,0,0,0], names: ['人民广场','静安寺','徐家汇','陆家嘴','世纪大道','中山公园'], desc: '全线地下隧道' },
+  '重庆': { env: [1,1,1,1,1,1], names: ['较场口','临江门','小什字','两路口','大坪','红旗河沟'], desc: '全线高架 · 白天（可能下雨）' }
+};
+
+var CITY_KEYS = ['北京', '上海', '重庆'];
+
+var STATION0 = 1000, STATION_GAP = 1200;
+
+function stationPos(i){ return STATION0 + i * STATION_GAP; }
+
+function nextStationAfter(d){
+  var k = Math.floor((d - STATION0) / STATION_GAP) + 1;
+  if (k > 100) k = 100;
+  return STATION0 + k * STATION_GAP;
+}
+
+function envAt(d){
+  if (!game.env) return 0;
+  var i = Math.floor((d - STATION0) / STATION_GAP);
+  if (i < 0) i = 0;
+  if (i > 5) i = 5;
+  var e0 = game.env[i], e1 = game.env[Math.min(5, i + 1)];
+  if (i < 5){
+    var z = stationPos(i + 1);
+    if (d > z - 30 && d < z + 30) return e0 + (e1 - e0) * ((d - (z - 30)) / 60);
+  }
+  return e0;
+}
+
+/* 雨 / 雨刮 */
+
+var RAIN = { drops: [], on: false, wipe: 0 };
+
+function startCity(c){
+  var C = CITIES[c];
+  game.city = c;
+  game.env = C.env.slice();
+  game.rain = (C.env.indexOf(1) >= 0) ? (Math.random() < 0.5) : false;
+  RAIN.on = game.rain; RAIN.drops.length = 0; RAIN.wipe = 0;
+  game.wiper = false;
+  game.dist = STATION0; game.odoBase = STATION0; game.nextStop = STATION0;
+  game.v = 0; game.notch = 0; game.stations = 0; game.plats = [];
+  game.door = 'open'; game.doorP = 1; game.dwell = 0; game.dwellReady = false;
+  game.stoppedAt = true; game.moving = false; game.holdStop = false;
+  game.dwellNeed = 5; game.closeHinted = false;
+  game.screen = 'play'; lastT = 0;
+}
+
+function setNextStation(ns){
+  var oldE = game.nextStop + STOP_BACK;
+  if (Math.abs(oldE - game.dist) < PLAT_LEN + 120){
+    var dup = false;
+    for (var i = 0; i < game.plats.length; i++) if (Math.abs(game.plats[i].e - oldE) < 1) dup = true;
+    if (!dup) game.plats.push({ s: oldE - PLAT_LEN, e: oldE });
+  }
+  game.nextStop = ns;
+}
+
+function toast(msg, color){
+  game.msg = msg;
+  game.msgColor = color || '#9fe8ff';
+  game.msgT = performance.now();
+}
+
+/* ---------------- 布局 / 强制横版 ---------------- */
+
+function layout(){
+  sw = window.innerWidth;
+  sh = window.innerHeight;
+  portrait = sh > sw;                 // 只根据窗口比例判断，不读设备方向
+  gW = portrait ? sh : sw;
+  gH = portrait ? sw : sh;
+
+  stage.style.width  = gW + 'px';
+  stage.style.height = gH + 'px';
+  stage.style.transform = portrait
+      ? 'translateX(' + sw + 'px) rotate(90deg)'
+      : 'none';
+
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width  = Math.round(gW * dpr);
+  cv.height = Math.round(gH * dpr);
+  cv.style.width  = '100%';
+  cv.style.height = '100%';
+
+  FOCAL = gH * 1.05;
+  baseCY = gH * 0.545;
+}
+
+/* 屏幕坐标 -> 舞台内部坐标（考虑 90° 旋转） */
+
+function toLocal(px, py){
+  if (portrait) return [py, sw - px];
+  return [px, py];
+}
+
+/* 手柄级位 -> 轨道位置的非线性映射：
+   中间 ±6 级放大 2.2 倍，让 1~3 这种小牵引量有足够行程，不会一拖就滑回 0 */
+
+var NOTCH_LO = -30, NOTCH_HI = 100, NOTCH_FINE = 6, NOTCH_GAIN = 3.5;
+
+function notchW(n){
+  if (n <= -NOTCH_FINE) return n - NOTCH_LO;
+  if (n < NOTCH_FINE)   return (-NOTCH_FINE - NOTCH_LO) + (n + NOTCH_FINE) * NOTCH_GAIN;
+  return (-NOTCH_FINE - NOTCH_LO) + 2 * NOTCH_FINE * NOTCH_GAIN + (n - NOTCH_FINE);
+}
+
+var NOTCH_W_TOP = notchW(NOTCH_HI);
+
+function leverY(n, G){
+  var t = (NOTCH_W_TOP - notchW(n)) / NOTCH_W_TOP;
+  return G.y + G.knobH / 2 + t * (G.h - G.knobH);
+}
+
+/* 级位吸附：±3 以内回到 0 位 */
+
+function snapNotch(n){ return (n > -4 && n < 4) ? 0 : n; }
+
+function notchFromY(ly, G){
+  var t = clamp((ly - (G.y + G.knobH / 2)) / (G.h - G.knobH), 0, 1);
+  var w = NOTCH_W_TOP * (1 - t);
+  var n;
+  if (w >= notchW(NOTCH_FINE))       n = NOTCH_FINE + (w - notchW(NOTCH_FINE));
+  else if (w >= notchW(-NOTCH_FINE)) n = -NOTCH_FINE + (w - notchW(-NOTCH_FINE)) / NOTCH_GAIN;
+  else                               n = NOTCH_LO + w;
+  n = Math.round(n);
+  if (n > -4 && n < 4) n = 0;       // ±3 以内自动吸附到 0 位
+  return clamp(n, NOTCH_LO, NOTCH_HI);
+}
+
+/* ---------------- 手柄几何 ---------------- */
+
+function leverGeom(){
+  var w = gH * 0.088;
+  var h = gH * 0.56;
+  return {
+    x: gW - gH * 0.255,
+    y: gH * 0.305,
+    w: w,
+    h: h,
+    knobH: Math.max(26, gH * 0.086)
+  };
+}
+
+/* ============================================================
+   物理更新
+   ============================================================ */

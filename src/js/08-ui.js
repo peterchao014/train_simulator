@@ -1,0 +1,266 @@
+/* 地铁驾驶模拟器 · 模块：08-ui.js */
+'use strict';
+
+function menuGeom(){
+  var w = Math.min(gW * 0.40, gH * 2.3), h = gH * 0.115, gap = gH * 0.045;
+  var x = gW * 0.09, y0 = gH * 0.435;
+  return {
+    start: { x: x, y: y0, w: w, h: h },
+    quit:  { x: x, y: y0 + h + gap, w: w, h: h },
+    about: { x: x, y: y0 + (h + gap) * 2, w: w, h: h }
+  };
+}
+
+function aboutBackGeom(){
+  return { x: gW - gH * 0.36, y: gH * 0.045, w: gH * 0.30, h: gH * 0.10 };
+}
+
+/* 背景：深色隧道感底 + 一点轨道透视线 */
+
+function drawMenuBg(){
+  var g = ctx.createLinearGradient(0, 0, 0, gH);
+  g.addColorStop(0, '#070a0f');
+  g.addColorStop(0.55, '#0e141c');
+  g.addColorStop(1, '#04060a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, gW, gH);
+
+  var cy = gH * 0.62, cx = gW * 0.5;
+  ctx.strokeStyle = 'rgba(120,160,200,0.10)';
+  ctx.lineWidth = 1.2;
+  for (var i = 1; i <= 7; i++){
+    var w = gW * 0.04 * i, h = gH * 0.055 * i;
+    ctx.beginPath();
+    ctx.moveTo(cx - w, cy + h);
+    ctx.lineTo(cx - w * 0.9, cy - h);
+    ctx.moveTo(cx + w, cy + h);
+    ctx.lineTo(cx + w * 0.9, cy - h);
+    ctx.stroke();
+  }
+  var vg = ctx.createRadialGradient(cx, gH * 0.45, gH * 0.1, cx, gH * 0.45, gH * 0.95);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.72)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, gW, gH);
+}
+
+function drawButton(r, label, kind, ts){
+  var hot = kind === 'primary';
+  rr(r.x, r.y, r.w, r.h, r.h * 0.28);
+  var g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+  if (hot){
+    g.addColorStop(0, 'rgba(47,196,152,0.95)');
+    g.addColorStop(1, 'rgba(24,132,110,0.95)');
+  } else {
+    g.addColorStop(0, 'rgba(38,52,68,0.92)');
+    g.addColorStop(1, 'rgba(20,29,39,0.92)');
+  }
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = hot ? 'rgba(150,255,224,0.55)' : 'rgba(140,180,215,0.30)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  txt(label, r.x + r.w / 2, r.y + r.h / 2, r.h * 0.46, hot ? '#f2fffb' : '#d7e6f4', 'center', 700);
+}
+
+/* 右下角：车站 3D 小场景（封面动画）——列车进站、停 5 秒、开门→关门→开走 */
+
+function drawMenu(ts){
+  drawMenuBg();
+  drawCoverStation(ts);
+  ctx.save();
+  ctx.scale(MENU_SCALE, MENU_SCALE);
+  txt('地铁驾驶模拟器', gW * 0.09, gH * 0.315, gH * 0.145, '#eef5ff', 'left', 800);
+
+  var M = menuGeom();
+  drawButton(M.start, '开始游戏', 'primary', ts);
+  drawButton(M.quit, '退出游戏', 'ghost', ts);
+  drawButton(M.about, '关于', 'ghost', ts);
+
+  txt(VSTR, gW * 0.09, gH * 0.958, gH * 0.032, 'rgba(150,180,210,0.45)', 'left', 500);
+  ctx.restore();
+}
+
+/* 关于页的正文排版（按宽度折行，结果缓存） */
+
+/* ============================================================
+   选城市 / 线路图
+   ============================================================ */
+
+function selectGeom(){
+  var w = Math.min(gW * 0.34, gH * 1.9), h = gH * 0.122, gap = gH * 0.036;
+  var x = gW * 0.09, y0 = gH * 0.395;
+  var cards = [];
+  for (var i = 0; i < 3; i++) cards.push({ x: x, y: y0 + i * (h + gap), w: w, h: h });
+  return { cards: cards, back: { x: x, y: y0 + 3 * (h + gap) + gH * 0.005, w: w * 0.40, h: gH * 0.072 } };
+}
+
+function drawSelect(ts){
+  drawMenuBg();
+  drawCoverStation(ts);
+  ctx.save();
+  ctx.scale(MENU_SCALE, MENU_SCALE);
+  txt('请选择城市', gW * 0.09, gH * 0.335, gH * 0.112, '#eef5ff', 'left', 800);
+  var G = selectGeom();
+  for (var i = 0; i < 3; i++){
+    var r = G.cards[i], key = CITY_KEYS[i];
+    rr(r.x, r.y, r.w, r.h, r.h * 0.22);
+    var g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+    g.addColorStop(0, 'rgba(34,48,64,0.95)');
+    g.addColorStop(1, 'rgba(17,26,36,0.95)');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(140,180,215,0.34)'; ctx.lineWidth = 1.4; ctx.stroke();
+    txt(key, r.x + r.w * 0.055, r.y + r.h * 0.39, r.h * 0.55, '#e9f4ff', 'left', 800);
+    txt(CITIES[key].desc, r.x + r.w * 0.055, r.y + r.h * 0.78, r.h * 0.31, 'rgba(152,186,215,0.9)', 'left', 500);
+  }
+  drawButton(G.back, '返回', 'ghost', ts);
+  ctx.restore();
+}
+
+function routeGeom(){
+  var w = Math.min(gW * 0.36, gH * 2.0);
+  var x = gW * 0.09, y0 = gH * 0.285, step = gH * 0.098;
+  var rows = [];
+  for (var i = 0; i < 6; i++) rows.push({ x: x, y: y0 + i * step, w: w, h: gH * 0.078 });
+  var by = y0 + 6 * step + gH * 0.012;
+  return { rows: rows, lineX: x + w * 0.055,
+           go: { x: x, y: by, w: w * 0.55, h: gH * 0.082 },
+           back: { x: x + w * 0.55 + w * 0.05, y: by, w: w * 0.40, h: gH * 0.082 } };
+}
+
+function drawRoute(ts){
+  drawMenuBg();
+  drawCoverStation(ts);
+  ctx.save();
+  ctx.scale(MENU_SCALE, MENU_SCALE);
+  var c = game.pickCity || '北京';
+  var C = CITIES[c];
+  txt(c + ' · 线路图', gW * 0.09, gH * 0.235, gH * 0.105, '#eef5ff', 'left', 800);
+  var G = routeGeom();
+  /* 连接线 */
+  var ly0 = G.rows[0].y + G.rows[0].h * 0.5, ly1 = G.rows[5].y + G.rows[5].h * 0.5;
+  ctx.strokeStyle = 'rgba(120,160,200,0.45)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(G.lineX, ly0); ctx.lineTo(G.lineX, ly1); ctx.stroke();
+  for (var i = 0; i < 6; i++){
+    var r = G.rows[i], over = C.env[i];
+    var cy2 = r.y + r.h * 0.5;
+    /* 站点圆点 */
+    ctx.beginPath();
+    ctx.arc(G.lineX, cy2, r.h * 0.28, 0, 6.2832);
+    ctx.fillStyle = over ? '#ffcf63' : '#63d7ff';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240,250,255,0.75)';
+    ctx.lineWidth = 1.5; ctx.stroke();
+    /* 站名 */
+    txt((i + 1) + '. ' + C.names[i], G.lineX + r.h * 0.55, cy2, r.h * 0.70, '#e6f2fb', 'left', 700);
+    /* 地上/地下标签 */
+    var tagW = r.h * 1.10, tagX = r.x + r.w - tagW;
+    rr(tagX, cy2 - r.h * 0.26, tagW, r.h * 0.52, r.h * 0.16);
+    ctx.fillStyle = over ? 'rgba(120,90,30,0.85)' : 'rgba(24,60,88,0.85)';
+    ctx.fill();
+    ctx.strokeStyle = over ? 'rgba(255,214,140,0.55)' : 'rgba(120,214,255,0.5)';
+    ctx.lineWidth = 1.2; ctx.stroke();
+    txt(over ? '地上' : '地下', tagX + tagW / 2, cy2, r.h * 0.33, over ? '#ffe4a8' : '#bfeeff', 'center', 700);
+  }
+  drawButton(G.go, '开始驾驶', 'primary', ts);
+  drawButton(G.back, '返回', 'ghost', ts);
+  ctx.restore();
+}
+
+var aboutCache = { key: '', lines: [], total: 0, lineH: 0, x0: 0, top: 0, bottom: 0 };
+
+function buildAbout(width, size, lineH, parGap, x0, top, bottom){
+  var key = width.toFixed(0) + '|' + size.toFixed(1) + '|' + lineH.toFixed(1);
+  if (aboutCache.key === key) return aboutCache;
+  ctx.font = '500 ' + size.toFixed(1) + 'px ' + FONT_STACK;
+  var lines = [], cum = 0, i, j, para, ch, cur, test;
+  for (i = 0; i < ABOUT_PARAS.length; i++){
+    para = ABOUT_PARAS[i];
+    cur = '';
+    for (j = 0; j < para.length; j++){
+      ch = para.charAt(j);
+      test = cur + ch;
+      if (ctx.measureText(test).width > width && cur.length){
+        lines.push({ t: cur, y: cum }); cum += lineH; cur = ch;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur){ lines.push({ t: cur, y: cum }); cum += lineH; }
+    cum += parGap;
+  }
+  aboutCache.key = key;
+  aboutCache.lines = lines;
+  aboutCache.total = cum - parGap;
+  aboutCache.lineH = lineH;
+  aboutCache.x0 = x0; aboutCache.top = top; aboutCache.bottom = bottom;
+  return aboutCache;
+}
+
+function aboutMaxScroll(){
+  return Math.max(0, aboutCache.total - (aboutCache.bottom - aboutCache.top));
+}
+
+function drawAbout(ts){
+  drawMenuBg();
+  var size = gH * 0.045, lineH = gH * 0.074;
+  var C = buildAbout(gW * 0.78, size, lineH, lineH * 0.55,
+                     gW * 0.10, gH * 0.245, gH * 0.935);
+
+  txt(ABOUT_TITLE, gW * 0.10, gH * 0.075, gH * 0.052, '#eef5ff', 'left', 800);
+  txt('想对你说：', gW * 0.10, gH * 0.160, gH * 0.042, 'rgba(140,214,255,0.85)', 'left', 600);
+  ctx.strokeStyle = 'rgba(120,160,200,0.18)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(gW * 0.10, gH * 0.212);
+  ctx.lineTo(gW * 0.90, gH * 0.212);
+  ctx.stroke();
+
+  var B = aboutBackGeom();
+  rr(B.x, B.y, B.w, B.h, B.h * 0.5);
+  ctx.fillStyle = 'rgba(30,44,60,0.92)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(140,180,215,0.30)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  txt('‹ 返回', B.x + B.w / 2, B.y + B.h / 2, B.h * 0.44, '#d7e6f4', 'center', 700);
+
+  var top = C.top, bottom = C.bottom;
+  var maxS = aboutMaxScroll();
+  game.aboutScroll = clamp(game.aboutScroll, 0, maxS);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, top, gW, bottom - top);
+  ctx.clip();
+  ctx.font = '500 ' + size.toFixed(1) + 'px ' + FONT_STACK;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  var off = top + gH * 0.032 - game.aboutScroll;
+  for (var i = 0; i < C.lines.length; i++){
+    var ln = C.lines[i];
+    var yy = off + ln.y;
+    if (yy < top - lineH || yy > bottom + lineH) continue;
+    ctx.fillStyle = 'rgba(226,236,247,0.93)';
+    ctx.fillText(ln.t, C.x0, yy + lineH * 0.42);
+  }
+  ctx.restore();
+
+  var bg2 = ctx.createLinearGradient(0, bottom - gH * 0.07, 0, bottom);
+  bg2.addColorStop(0, 'rgba(9,12,17,0)');
+  bg2.addColorStop(1, 'rgba(9,12,17,0.95)');
+  ctx.fillStyle = bg2;
+  ctx.fillRect(0, bottom - gH * 0.07, gW, gH * 0.07);
+
+  if (maxS > 1){
+    var trackH = bottom - top;
+    var th = Math.max(gH * 0.07, trackH * trackH / C.total);
+    var ty = top + (trackH - th) * (game.aboutScroll / maxS);
+    ctx.fillStyle = 'rgba(150,190,225,0.34)';
+    rr(gW * 0.955, ty, gW * 0.007, th, gW * 0.0035);
+    ctx.fill();
+  } else {
+    txt('上下滑动查看', gW * 0.5, bottom - gH * 0.035, gH * 0.032, 'rgba(140,175,205,0.5)', 'center', 500);
+  }
+}

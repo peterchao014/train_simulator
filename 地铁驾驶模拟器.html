@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover"/>
 <title>地铁驾驶模拟器</title>
 <style>
-  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;
     -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;
     font-family:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;}
   #stage{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#05070a;}
@@ -15,7 +15,7 @@
 <body>
 <div id="stage"><canvas id="cv"></canvas></div>
 <script>
-(function(){
+/* 地铁驾驶模拟器 · 模块：00-core.js */
 'use strict';
 
 /* ============================================================
@@ -23,23 +23,31 @@
    ============================================================ */
 
 var stage = document.getElementById('stage');
+
 var cv = document.getElementById('cv');
+
 var ctx = cv.getContext('2d', { alpha:false });
 
 var gW = 0, gH = 0, dpr = 1, sw = 0, sh = 0, portrait = false;
+
 var FOCAL = 800, cxS = 0, cyS = 0, baseCY = 0;
 
 var CAMY = 2.15;              // 司机眼高（米）
+
 var camOff = 0;
 
 /* ---------------- 工具函数 ---------------- */
+
 function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+
 function fog(z){ return clamp((z - 6) / 58, 0, 1); }
+
 function mix(c1, c2, t){
   return 'rgb(' + Math.round(c1[0] + (c2[0]-c1[0])*t) + ',' +
                   Math.round(c1[1] + (c2[1]-c1[1])*t) + ',' +
                   Math.round(c1[2] + (c2[2]-c1[2])*t) + ')';
 }
+
 function rr(x, y, w, h, r){
   r = Math.min(r, Math.abs(w)/2, Math.abs(h)/2);
   ctx.beginPath();
@@ -50,7 +58,9 @@ function rr(x, y, w, h, r){
   ctx.arcTo(x, y, x+w, y, r);
   ctx.closePath();
 }
+
 var FONT_STACK = '-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif';
+
 function txt(s, x, y, size, color, align, weight){
   ctx.font = (weight || 600) + ' ' + size + 'px ' + FONT_STACK;
   ctx.fillStyle = color;
@@ -60,9 +70,11 @@ function txt(s, x, y, size, color, align, weight){
 }
 
 /* 线路中心线偏移（缓和的 S 弯，制造真实曲线感） */
+
 function OFF(d){ return 32 * Math.sin(d * 0.0015) + 8 * Math.sin(d * 0.0043 + 1.1); }
 
 /* 透视投影：局部横向坐标 lx、相对地面高度 y、前方距离 z */
+
 function P(lx, y, z){
   var off = OFF(game.dist + z) - camOff;
   var x = lx + off;
@@ -75,6 +87,7 @@ function P(lx, y, z){
    PROF_N：普通段断面（左侧带一条 0.45m 宽、0.6m 高的应急人行边台）
    PROF_S：站台段断面（右侧墙面内凹成站台，台面高 0.95m，深至 5.6m）
    两个断面点数一致，便于逐环缝合                                        */
+
 var PROF_N = [
   [-2.80, 0.00], [-2.80, 0.60], [-3.25, 0.60], [-3.25, 1.90],
   [-2.95, 2.85], [-2.45, 3.55], [-1.60, 4.00], [-0.60, 4.20],
@@ -82,6 +95,7 @@ var PROF_N = [
   [ 2.95, 2.85], [ 3.18, 1.90], [ 3.25, 0.80], [ 3.25, 0.40],
   [ 3.25, 0.00]
 ];
+
 var PROF_S = [
   [-2.80, 0.00], [-2.80, 0.60], [-3.25, 0.60], [-3.25, 1.90],
   [-2.95, 2.85], [-2.45, 3.55], [-1.60, 4.00], [-0.60, 4.20],
@@ -89,12 +103,17 @@ var PROF_S = [
   [ 3.25, 3.35], [ 5.60, 2.95], [ 5.60, 0.95], [ 2.80, 0.95],
   [ 2.80, 0.00]
 ];
+
 var PN = PROF_N.length;
 
 /* 站台（含停车标）在世界里程上的范围，站台长度约等于 6 节车长度 */
+
 var PLAT_LEN = 70;      // 站台总长（原来的 1/2）
+
 var stS = 0, stE = 0;      // 站台起止里程（stE 为停车标位置）
+
 var PLAT_IN = 2.4;         // 站台入口的墙面收口长度（从隧道壁渐变到内凹，不留空口）
+
 function profAt(w){
   if (w < stS || w > stE) return PROF_N;
   var k = (w - stS) / PLAT_IN;
@@ -107,11 +126,15 @@ function profAt(w){
   }
   return out;
 }
+
 var WALL_N = [46, 52, 62], WALL_F = [7, 9, 12];
+
 var RAIL_N = [186, 196, 212], RAIL_F = [18, 21, 26];
+
 var TIE_N  = [58, 55, 52],  TIE_F  = [11, 10, 9];
 
 /* ---------------- 光晕贴图 ---------------- */
+
 var glowSprite = (function(){
   var c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -125,6 +148,7 @@ var glowSprite = (function(){
   g.fillRect(0, 0, 128, 128);
   return c;
 })();
+
 var glowCool = (function(){
   var c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -139,7 +163,14 @@ var glowCool = (function(){
 })();
 
 /* ---------------- 游戏状态 ---------------- */
+</script>
+
+<script>
+/* 地铁驾驶模拟器 · 模块：01-state.js */
+'use strict';
+
 var OVST = false;   // 当前为露天高架站
+
 var game = {
   v: 0,              // 车速 m/s
   notch: 0,          // 手柄级位：-30..100
@@ -162,24 +193,33 @@ var game = {
   city: '', env: null, rain: false, wiper: false, over: 0, pickCity: '',
   aboutScroll: 0      // “关于”页的滚动量（px）
 };
+
 var VMAX = 33.3;     // ≈120 km/h
+
 var STOP_BACK = 5;   // 停车标比站台末端（端墙）靠后 5m
+
 var DOOR_WAIT = 3.5; // 常规开门后必须等待的时间（秒）
 
 /* ---------- 城市 / 线路 / 地上地下环境 ---------- */
+
 var CITIES = {
   '北京': { env: [0,0,0,1,1,1], names: ['国贸','建国门','东单','西直门','知春路','回龙观'], desc: '前 3 站地下 · 后 3 站高架' },
   '上海': { env: [0,0,0,0,0,0], names: ['人民广场','静安寺','徐家汇','陆家嘴','世纪大道','中山公园'], desc: '全线地下隧道' },
   '重庆': { env: [1,1,1,1,1,1], names: ['较场口','临江门','小什字','两路口','大坪','红旗河沟'], desc: '全线高架 · 白天（可能下雨）' }
 };
+
 var CITY_KEYS = ['北京', '上海', '重庆'];
+
 var STATION0 = 1000, STATION_GAP = 1200;
+
 function stationPos(i){ return STATION0 + i * STATION_GAP; }
+
 function nextStationAfter(d){
   var k = Math.floor((d - STATION0) / STATION_GAP) + 1;
   if (k > 100) k = 100;
   return STATION0 + k * STATION_GAP;
 }
+
 function envAt(d){
   if (!game.env) return 0;
   var i = Math.floor((d - STATION0) / STATION_GAP);
@@ -192,8 +232,11 @@ function envAt(d){
   }
   return e0;
 }
+
 /* 雨 / 雨刮 */
+
 var RAIN = { drops: [], on: false, wipe: 0 };
+
 function startCity(c){
   var C = CITIES[c];
   game.city = c;
@@ -226,6 +269,7 @@ function toast(msg, color){
 }
 
 /* ---------------- 布局 / 强制横版 ---------------- */
+
 function layout(){
   sw = window.innerWidth;
   sh = window.innerHeight;
@@ -250,6 +294,7 @@ function layout(){
 }
 
 /* 屏幕坐标 -> 舞台内部坐标（考虑 90° 旋转） */
+
 function toLocal(px, py){
   if (portrait) return [py, sw - px];
   return [px, py];
@@ -257,18 +302,24 @@ function toLocal(px, py){
 
 /* 手柄级位 -> 轨道位置的非线性映射：
    中间 ±6 级放大 2.2 倍，让 1~3 这种小牵引量有足够行程，不会一拖就滑回 0 */
+
 var NOTCH_LO = -30, NOTCH_HI = 100, NOTCH_FINE = 6, NOTCH_GAIN = 3.5;
+
 function notchW(n){
   if (n <= -NOTCH_FINE) return n - NOTCH_LO;
   if (n < NOTCH_FINE)   return (-NOTCH_FINE - NOTCH_LO) + (n + NOTCH_FINE) * NOTCH_GAIN;
   return (-NOTCH_FINE - NOTCH_LO) + 2 * NOTCH_FINE * NOTCH_GAIN + (n - NOTCH_FINE);
 }
+
 var NOTCH_W_TOP = notchW(NOTCH_HI);
+
 function leverY(n, G){
   var t = (NOTCH_W_TOP - notchW(n)) / NOTCH_W_TOP;
   return G.y + G.knobH / 2 + t * (G.h - G.knobH);
 }
+
 /* 级位吸附：±3 以内回到 0 位 */
+
 function snapNotch(n){ return (n > -4 && n < 4) ? 0 : n; }
 
 function notchFromY(ly, G){
@@ -284,6 +335,7 @@ function notchFromY(ly, G){
 }
 
 /* ---------------- 手柄几何 ---------------- */
+
 function leverGeom(){
   var w = gH * 0.088;
   var h = gH * 0.56;
@@ -299,6 +351,12 @@ function leverGeom(){
 /* ============================================================
    物理更新
    ============================================================ */
+</script>
+
+<script>
+/* 地铁驾驶模拟器 · 模块：02-sim.js */
+'use strict';
+
 function update(dt){
   var n = game.notch;
   var a = 0;
@@ -388,6 +446,7 @@ function update(dt){
 }
 
 /* 关门到位后结算本站 */
+
 function completeStop(){
   var remain = game.nextStop - game.dist;
   if (game.stoppedAt && Math.abs(remain) <= 7){
@@ -427,6 +486,12 @@ function doCloseDoor(){
 /* ============================================================
    世界绘制
    ============================================================ */
+</script>
+
+<script>
+/* 地铁驾驶模拟器 · 模块：03-world.js */
+'use strict';
+
 function drawBands(){
   var RS = 2.2;
   var baseK = Math.floor(game.dist / RS);
@@ -556,6 +621,7 @@ function drawFloor(){
 }
 
 /* 应急人行边台（左侧墙面凸出的小平台，站台段被站台取代） */
+
 function drawWalkway(){
   var zs = [], z = 1.2;
   while (z < 64){ zs.push(z); z *= 1.09; }
@@ -647,7 +713,9 @@ function drawRails(){
 }
 
 /* 隧道照明：贴在左侧应急长廊上方的侧墙上，横向长方形灯箱 0.60m × 0.20m（3:1） */
+
 var LAMP_X = -3.243, LAMP_CY = 1.74;   // 灯面中心（左墙、长廊上方）
+
 function wallLampQuad(x, y0, y1, zc, hz){
   // 竖直墙面上的矩形：x 固定，高度 y0~y1，隧道方向 ±hz
   var a1 = P(x, y1, zc - hz), a2 = P(x, y1, zc + hz),
@@ -867,6 +935,7 @@ function drawStation(){
 }
 
 /* 站台：白色瓷砖地面 + 白色墙漆 + 一排顶灯（右侧内凹区） */
+
 function quadZ(x1, y1, x2, y2, za, zb, col, shade){
   var p1 = P(x1, y1, za), p2 = P(x2, y2, za), p3 = P(x2, y2, zb), p4 = P(x1, y1, zb);
   if (!isFinite(p1[0]) || !isFinite(p3[0])) return;
@@ -883,6 +952,7 @@ function quadZ(x1, y1, x2, y2, za, zb, col, shade){
 }
 
 /* 隧道顶部两根接触网电线（集电弓取电的导线） */
+
 function drawWires(){
   var zs = [0.85, 1.25, 1.8, 2.6, 3.7, 5.2, 7.4, 10.5, 15, 21, 30, 42, 58, 78];
   var xs = [-0.155, 0.155], ww = [0.014, 0.014], i, j, a, b;
@@ -914,6 +984,7 @@ function withRange(s0, e0, fn){
 }
 
 /* 站台中部通往后方的门洞：洞里能看到向上的楼梯 */
+
 function quad4p(a, b, c, d, col, alpha){
   if (!isFinite(a[0]) || !isFinite(b[0]) || !isFinite(c[0]) || !isFinite(d[0])) return;
   ctx.beginPath();
@@ -1052,7 +1123,9 @@ function drawPlatform(){
   ctx.globalCompositeOperation = 'source-over';
 
 }
+
 /* 站台屏蔽门：沿站台边缘一排钢框玻璃门，与车门同步滑开 */
+
 function drawScreenDoors(){
   var PW = 2.6, GY1 = 0.99, PX = 2.79;
   var GY2 = OVST ? 1.70 : 2.40, RY1 = GY2, RY2 = GY2 + 0.14;
@@ -1200,6 +1273,7 @@ function drawVignette(){
 
 /* 站台入口端面：凹口在金隧道墙上是一道开口，这里补一面白瓷砖墙把它封住，
    列车没进站时不会看到站台像敞口盒子一样悬在隧道里 */
+
 function drawPlatCapStart(){
   var z = (stS + PLAT_IN) - game.dist;
   if (z < 0.8 || z > 120) return;
@@ -1313,6 +1387,12 @@ function drawWorld(){
 /* ============================================================
    地面段（高架桥 + 天空 + 城市）
    ============================================================ */
+</script>
+
+<script>
+/* 地铁驾驶模拟器 · 模块：04-outdoor.js */
+'use strict';
+
 function drawOutdoor(over){
   var rainy = game.rain;
   var sky = ctx.createLinearGradient(0, 0, 0, cyS + gH * 0.05);
@@ -1380,14 +1460,28 @@ function drawOutdoor(over){
 /* ============================================================
    驾驶舱
    ============================================================ */
+
 /* 驾驶舱：整圈窗框与仪表台都是真实三维盒体，与隧道同一套透视，固定正前方视角 */
+</script>
+
+<script>
+/* 地铁驾驶模拟器 · 模块：05-cockpit.js */
+'use strict';
+
 var CBK_FZ = 1.30;      // 前风挡框所在平面（司机前方 1.3m）
+
 var CBK_HW = 0.90;      // 前挡风玻璃边缘半宽
+
 var CBK_Y0 = 1.00;      // 窗台 / 仪表台面高度
+
 var CBK_Y1 = 1.90;      // 风挡上沿（上方留一条车顶横梁）
+
 var CBK_OX = 3.0, CBK_OY0 = -1.5, CBK_OY1 = 4.6;   // 框外侧边界（远超画面）
+
 var CBK_XA = 1.10;      // A 柱外缘（A 柱宽 0.20m）
+
 var CBK_XB = 1.42;      // B 柱内侧（侧窗宽 0.32m），B 柱再往外的车壁延伸
+
 var CBK_WY0 = 1.06, CBK_WY1 = 1.82;   // 侧窗上下沿
 
 function drawCockpit(){
@@ -1484,17 +1578,22 @@ function drawCockpit(){
 }
 
 /* 车厢框体的三维投影（坐姿视高，与隧道同一套透视，不带线路 S 弯） */
+
 var CAMY_CAB = 1.34;
+
 function P3(lx, y, z){
   if (z < 0.16) z = 0.16;
   return [cxS + lx * FOCAL / z, cyS - (y - CAMY_CAB) * FOCAL / z];
 }
+
 /* ---------- 风挡雨滴 + 雨刮 ---------- */
+
 function glassQuad(){
   var a = P3(-CBK_HW, CBK_Y1, CBK_FZ), b = P3(CBK_HW, CBK_Y1, CBK_FZ);
   var c = P3(CBK_HW, CBK_Y0, CBK_FZ), d = P3(-CBK_HW, CBK_Y0, CBK_FZ);
   return [a, b, c, d];
 }
+
 function updateRain(dt){
   if (RAIN.on && game.over > 0.30){
     if (RAIN.drops.length < 110 && Math.random() < dt * 24){
@@ -1513,6 +1612,7 @@ function updateRain(dt){
   }
   if (game.wiper) RAIN.wipe += dt;
 }
+
 function drawWindshieldRain(){
   if (!RAIN.drops.length && !game.wiper) return;
   var q = glassQuad();
@@ -1547,10 +1647,12 @@ function drawWindshieldRain(){
   }
   ctx.restore();
 }
+
 function wiperGeom(){
   var w = Math.min(gH * 0.185, gW * 0.16), h = gH * 0.072;
   return { x: gW - gH * 0.255 - gH * 0.10 - w, y: gH * 0.235, w: w, h: h };
 }
+
 function drawWiperBtn(){
   var r = wiperGeom();
   rr(r.x, r.y, r.w, r.h, r.h * 0.32);
@@ -1742,6 +1844,7 @@ function drawGauge(){
 }
 
 /* 车门键几何：开关门合成一个键 */
+
 function doorGeom(){
   var bw = gH * 0.400, bh = gH * 0.100;
   return { x: gW * 0.605 - bw / 2, y: gH * 0.846, w: bw, h: bh };
@@ -1751,9 +1854,11 @@ function canOpenDoor(){
   return game.door === 'closed' && game.v < 0.15 && !game.holdStop &&
          Math.abs(game.nextStop - game.dist) <= 7;
 }
+
 function canCloseDoor(){ return game.door === 'open' && game.dwell >= game.dwellNeed; }
 
 /* 一个键：门关着就开，门开够 3.5 秒就关 */
+
 function doDoor(){
   if (game.door === 'closed') doOpenDoor();
   else if (game.door === 'open') doCloseDoor();
@@ -1887,16 +1992,18 @@ function drawHUD(now){
 /* ============================================================
    主循环
    ============================================================ */
-var lastT = 0, fcount = 0;
+</script>
 
-/* ============================================================
-   主界面 / 关于页
-   ============================================================ */
-/* 版本号：只改这一个地方，主界面角标和关于页标题同步
-   规则：升“修订”= 末位 +1；升“次”= 次位 +1 且修订清零；升“主”= 主位 +1 且次位、修订都清零 */
+<script>
+/* 地铁驾驶模拟器 · 模块：06-content.js */
+'use strict';
+
 var VER = [3, 0, 0];
+
 var VSTR = 'v' + VER[0] + '.' + VER[1] + '.' + VER[2];
+
 var ABOUT_TITLE = '地铁驾驶模拟器' + VSTR;
+
 var ABOUT_PARAS = [
   '人活着的时候，总归是活着的，只要没有发生什么意外，大部分时候都不会突然不活着。生活里的很多事情，仔细想想，其实都是理所应当的事情，只不过很多人平时不去细想，所以偶尔想起来的时候，才会觉得好像悟出了一点道理，可说到底，道理本来就是那样的。',
   '早上醒来的人，大多都是刚睡醒，没睡醒的人一般也不会在早上清醒地醒来。一天有二十四个小时，不多不少，刚好就是二十四个小时，既不会比昨天多一秒，也不会比明天少一分。太阳从东边升起的时候，大概率不会从西边升起，这是自古以来一直如此的事情，没人能够改变这件本来就不会改变的自然规律。',
@@ -1907,86 +2014,35 @@ var ABOUT_PARAS = [
   '很多看似深奥的道理，拆开来看，其实都是最简单的实话，只不过这些实话太过普通，普通到平时根本没人特意说起。生活本就是这样，平平无奇的日子，日复一日重复着平平无奇的模样，所有的寻常，归根结底，都是寻常本身。',
   '你现在在读这篇文章的时候，毫无疑问你正在读这篇文章，只要你不停止阅读，你就会一直读下去。一件事情如果大概率有可能发生，那它发生的可能性就是挺大的；一件事情如果几乎不可能发生，它基本就不会发生。人在冷的时候会觉得冷，热的时候自然就会觉得热，这世间大部分的感受，说到底都是人之常情。'
 ];
+</script>
 
-function menuGeom(){
-  var w = Math.min(gW * 0.40, gH * 2.3), h = gH * 0.115, gap = gH * 0.045;
-  var x = gW * 0.09, y0 = gH * 0.435;
-  return {
-    start: { x: x, y: y0, w: w, h: h },
-    quit:  { x: x, y: y0 + h + gap, w: w, h: h },
-    about: { x: x, y: y0 + (h + gap) * 2, w: w, h: h }
-  };
-}
-function aboutBackGeom(){
-  return { x: gW - gH * 0.36, y: gH * 0.045, w: gH * 0.30, h: gH * 0.10 };
-}
+<script>
+/* 地铁驾驶模拟器 · 模块：07-cover.js */
+'use strict';
 
-/* 背景：深色隧道感底 + 一点轨道透视线 */
-function drawMenuBg(){
-  var g = ctx.createLinearGradient(0, 0, 0, gH);
-  g.addColorStop(0, '#070a0f');
-  g.addColorStop(0.55, '#0e141c');
-  g.addColorStop(1, '#04060a');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, gW, gH);
-
-  var cy = gH * 0.62, cx = gW * 0.5;
-  ctx.strokeStyle = 'rgba(120,160,200,0.10)';
-  ctx.lineWidth = 1.2;
-  for (var i = 1; i <= 7; i++){
-    var w = gW * 0.04 * i, h = gH * 0.055 * i;
-    ctx.beginPath();
-    ctx.moveTo(cx - w, cy + h);
-    ctx.lineTo(cx - w * 0.9, cy - h);
-    ctx.moveTo(cx + w, cy + h);
-    ctx.lineTo(cx + w * 0.9, cy - h);
-    ctx.stroke();
-  }
-  var vg = ctx.createRadialGradient(cx, gH * 0.45, gH * 0.1, cx, gH * 0.45, gH * 0.95);
-  vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.72)');
-  ctx.fillStyle = vg;
-  ctx.fillRect(0, 0, gW, gH);
-}
-
-function drawButton(r, label, kind, ts){
-  var hot = kind === 'primary';
-  rr(r.x, r.y, r.w, r.h, r.h * 0.28);
-  var g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
-  if (hot){
-    g.addColorStop(0, 'rgba(47,196,152,0.95)');
-    g.addColorStop(1, 'rgba(24,132,110,0.95)');
-  } else {
-    g.addColorStop(0, 'rgba(38,52,68,0.92)');
-    g.addColorStop(1, 'rgba(20,29,39,0.92)');
-  }
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.strokeStyle = hot ? 'rgba(150,255,224,0.55)' : 'rgba(140,180,215,0.30)';
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-  txt(label, r.x + r.w / 2, r.y + r.h / 2, r.h * 0.46, hot ? '#f2fffb' : '#d7e6f4', 'center', 700);
-}
-
-
-
-/* 右下角：车站 3D 小场景（封面动画）——列车进站、停 5 秒、开门→关门→开走 */
 var MENU_SCALE = 2 / 3;          // 开始界面整体缩到 2/3，贴左上角
+
 var COVER_CYCLE = 15.5;          // 一个循环的秒数
+
 var CV_YAW = -0.42;              // 封面相机水平偏航
+
 var CV_CAMZ = 0;              // 封面相机在站台上的纵向位置（m）
+
 var CV_CAMX = 1.9;               // 封面相机在站台上的横向位置（m）
+
 var CV_EYE = 2.30;               // 封面相机视高（m）
 
 function coverGeom(){
   return { x: gW * 0.405, y: gH * 0.235, w: gW * 0.575, h: gH * 0.735 };
 }
+
 function coverTrainZ(t){
   if (t < 5){ var p = t / 5; return 6 + 78 * (1 - p) * (1 - p); }    // 从隧道深处驶入
   if (t < 11.5) return 6;                                            // 停站
   if (t < 15.5){ var q = (t - 11.5) / 4.0; return 6 - 44 * q * q; }  // 沿前进方向驶出画面
   return -38;
 }
+
 function coverDoorP(t){
   if (t < 5.0) return 0;
   if (t < 7.0) return (t - 5.0) / 2.0;          // 开门 2 秒
@@ -1996,6 +2052,7 @@ function coverDoorP(t){
 }
 
 /* 投影器：固定机位，静态几何可以缓存复用 */
+
 function coverProj(g, R){
   var vx = R.x + R.w * 0.42, vy = R.y + R.h * 0.415;
   var F = R.w * 0.80, EYE = CV_EYE;
@@ -2032,8 +2089,8 @@ function coverTiles(P, quad, X, z0, z1, y0, y1){
   }
 }
 
-
 /* 静态层：隧道、地面、右墙、顶棚、轨道、长椅、门上方的白瓷砖墙 */
+
 function coverPaintBG(g, R, J){
   var ZN = 0.4;
   var P = J.P, poly = J.poly, quad = J.quad;
@@ -2189,6 +2246,7 @@ function coverPaintBG(g, R, J){
 }
 
 /* 静态前景层：屏蔽门框、固定玻璃（盖在列车前面） */
+
 var COVER_SD = { X: -1.00, Z0: 6, PITCH: 6.0, APER: 1.6, N: 11, TOP: 2.40 };
 
 function coverPaintFG(g, R, J){
@@ -2243,7 +2301,9 @@ function coverPaintFG(g, R, J){
 }
 
 /* 缓存 */
+
 var covCache = { key: '', bg: null, fg: null };
+
 function coverEnsure(R){
   var key = Math.round(R.w) + 'x' + Math.round(R.h) + '@' + dpr;
   if (covCache.key === key) return covCache;
@@ -2262,7 +2322,9 @@ function coverEnsure(R){
 }
 
 /* 柔光贴图（避免每帧新建 radialGradient） */
+
 var covGlowCache = {};
+
 function coverGlow(color){
   if (covGlowCache[color]) return covGlowCache[color];
   var c = document.createElement('canvas'); c.width = c.height = 64;
@@ -2441,6 +2503,75 @@ function drawCoverStation(ts){
 
   ctx.restore();
 }
+</script>
+
+<script>
+/* 地铁驾驶模拟器 · 模块：08-ui.js */
+'use strict';
+
+function menuGeom(){
+  var w = Math.min(gW * 0.40, gH * 2.3), h = gH * 0.115, gap = gH * 0.045;
+  var x = gW * 0.09, y0 = gH * 0.435;
+  return {
+    start: { x: x, y: y0, w: w, h: h },
+    quit:  { x: x, y: y0 + h + gap, w: w, h: h },
+    about: { x: x, y: y0 + (h + gap) * 2, w: w, h: h }
+  };
+}
+
+function aboutBackGeom(){
+  return { x: gW - gH * 0.36, y: gH * 0.045, w: gH * 0.30, h: gH * 0.10 };
+}
+
+/* 背景：深色隧道感底 + 一点轨道透视线 */
+
+function drawMenuBg(){
+  var g = ctx.createLinearGradient(0, 0, 0, gH);
+  g.addColorStop(0, '#070a0f');
+  g.addColorStop(0.55, '#0e141c');
+  g.addColorStop(1, '#04060a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, gW, gH);
+
+  var cy = gH * 0.62, cx = gW * 0.5;
+  ctx.strokeStyle = 'rgba(120,160,200,0.10)';
+  ctx.lineWidth = 1.2;
+  for (var i = 1; i <= 7; i++){
+    var w = gW * 0.04 * i, h = gH * 0.055 * i;
+    ctx.beginPath();
+    ctx.moveTo(cx - w, cy + h);
+    ctx.lineTo(cx - w * 0.9, cy - h);
+    ctx.moveTo(cx + w, cy + h);
+    ctx.lineTo(cx + w * 0.9, cy - h);
+    ctx.stroke();
+  }
+  var vg = ctx.createRadialGradient(cx, gH * 0.45, gH * 0.1, cx, gH * 0.45, gH * 0.95);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.72)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, gW, gH);
+}
+
+function drawButton(r, label, kind, ts){
+  var hot = kind === 'primary';
+  rr(r.x, r.y, r.w, r.h, r.h * 0.28);
+  var g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+  if (hot){
+    g.addColorStop(0, 'rgba(47,196,152,0.95)');
+    g.addColorStop(1, 'rgba(24,132,110,0.95)');
+  } else {
+    g.addColorStop(0, 'rgba(38,52,68,0.92)');
+    g.addColorStop(1, 'rgba(20,29,39,0.92)');
+  }
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = hot ? 'rgba(150,255,224,0.55)' : 'rgba(140,180,215,0.30)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  txt(label, r.x + r.w / 2, r.y + r.h / 2, r.h * 0.46, hot ? '#f2fffb' : '#d7e6f4', 'center', 700);
+}
+
+/* 右下角：车站 3D 小场景（封面动画）——列车进站、停 5 秒、开门→关门→开走 */
 
 function drawMenu(ts){
   drawMenuBg();
@@ -2459,9 +2590,11 @@ function drawMenu(ts){
 }
 
 /* 关于页的正文排版（按宽度折行，结果缓存） */
+
 /* ============================================================
    选城市 / 线路图
    ============================================================ */
+
 function selectGeom(){
   var w = Math.min(gW * 0.34, gH * 1.9), h = gH * 0.122, gap = gH * 0.036;
   var x = gW * 0.09, y0 = gH * 0.395;
@@ -2469,6 +2602,7 @@ function selectGeom(){
   for (var i = 0; i < 3; i++) cards.push({ x: x, y: y0 + i * (h + gap), w: w, h: h });
   return { cards: cards, back: { x: x, y: y0 + 3 * (h + gap) + gH * 0.005, w: w * 0.40, h: gH * 0.072 } };
 }
+
 function drawSelect(ts){
   drawMenuBg();
   drawCoverStation(ts);
@@ -2501,6 +2635,7 @@ function routeGeom(){
            go: { x: x, y: by, w: w * 0.55, h: gH * 0.082 },
            back: { x: x + w * 0.55 + w * 0.05, y: by, w: w * 0.40, h: gH * 0.082 } };
 }
+
 function drawRoute(ts){
   drawMenuBg();
   drawCoverStation(ts);
@@ -2637,6 +2772,20 @@ function drawAbout(ts){
     txt('上下滑动查看', gW * 0.5, bottom - gH * 0.035, gH * 0.032, 'rgba(140,175,205,0.5)', 'center', 500);
   }
 }
+</script>
+
+<script>
+/* 地铁驾驶模拟器 · 模块：09-main.js */
+'use strict';
+
+var lastT = 0, fcount = 0;
+
+/* ============================================================
+   主界面 / 关于页
+   ============================================================ */
+
+/* 版本号：只改这一个地方，主界面角标和关于页标题同步
+   规则：升“修订”= 末位 +1；升“次”= 次位 +1 且修订清零；升“主”= 主位 +1 且次位、修订都清零 */
 
 function frame(ts){
   if (!lastT) lastT = ts;
@@ -2687,6 +2836,7 @@ function frame(ts){
 /* ============================================================
    交互
    ============================================================ */
+
 var dragging = false;      // 手柄
 
 function nearLever(lx, ly){
@@ -2775,6 +2925,7 @@ window.addEventListener('pointerup', function(){
   dragging = false;
   aboutDrag = false;
 });
+
 window.addEventListener('pointercancel', function(){ dragging = false; aboutDrag = false; });
 
 window.addEventListener('wheel', function(e){
@@ -2799,9 +2950,13 @@ window.addEventListener('keydown', function(e){
 });
 
 document.addEventListener('touchmove', function(e){ e.preventDefault(); }, { passive: false });
+
 document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
+
 window.addEventListener('resize', function(){ layout(); });
+
 window.addEventListener('orientationchange', function(){ setTimeout(layout, 120); });
+
 document.addEventListener('visibilitychange', function(){ lastT = 0; });
 
 // 可选调试参数（正常游玩不需要）：#v=20&n=60&d=1200
@@ -2823,7 +2978,6 @@ document.addEventListener('visibilitychange', function(){ lastT = 0; });
 
 layout();
 requestAnimationFrame(frame);
-})();
 </script>
 </body>
 </html>

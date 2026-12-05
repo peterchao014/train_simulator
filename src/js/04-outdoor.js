@@ -1,0 +1,72 @@
+/* 地铁驾驶模拟器 · 模块：04-outdoor.js */
+'use strict';
+
+function drawOutdoor(over){
+  var rainy = game.rain;
+  var sky = ctx.createLinearGradient(0, 0, 0, cyS + gH * 0.05);
+  if (rainy){
+    sky.addColorStop(0, '#45525e');
+    sky.addColorStop(0.55, '#77868f');
+    sky.addColorStop(1, '#b6c2ca');
+  } else {
+    sky.addColorStop(0, '#3f7dbe');
+    sky.addColorStop(0.55, '#8dc0e8');
+    sky.addColorStop(1, '#dcedf8');
+  }
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, gW, gH);
+
+  /* 远处城市天际线 */
+  var hy = cyS + gH * 0.015;
+  ctx.fillStyle = rainy ? 'rgba(124,139,151,0.50)' : 'rgba(160,186,205,0.50)';
+  for (var i = -1; i < 16; i++){
+    var bx = i * gW * 0.075 + ((i * i) % 5) * 8;
+    var bw = gW * 0.045 + ((i * 3) % 4) * gW * 0.011;
+    var bh = gH * (0.03 + ((i * 7) % 10) / 70);
+    ctx.fillRect(bx, hy - bh, bw, bh + gH * 0.02);
+  }
+  /* 近地面雾 */
+  var hz = ctx.createLinearGradient(0, hy, 0, gH);
+  hz.addColorStop(0, rainy ? 'rgba(150,164,175,0.55)' : 'rgba(178,200,216,0.50)');
+  hz.addColorStop(1, rainy ? 'rgba(96,108,118,0.86)' : 'rgba(122,144,162,0.80)');
+  ctx.fillStyle = hz;
+  ctx.fillRect(0, hy, gW, gH - hy);
+
+  /* 高架桥护栏：墙身连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走 */
+  quad4p(P(-5.15, 0, 2), P(-5.15, 1.20, 2), P(-5.15, 1.20, 96), P(-5.15, 0, 96), 'rgba(210,217,224,0.97)', 1);
+  quad4p(P(-5.15, 1.20, 2), P(-5.15, 1.34, 2), P(-5.15, 1.34, 96), P(-5.15, 1.20, 96), 'rgba(176,186,196,0.97)', 1);
+  quad4p(P(5.0, 0, 2), P(5.0, 1.20, 2), P(5.0, 1.20, 96), P(5.0, 0, 96), 'rgba(203,210,218,0.97)', 1);
+  quad4p(P(5.0, 1.20, 2), P(5.0, 1.34, 2), P(5.0, 1.34, 96), P(5.0, 1.20, 96), 'rgba(168,178,188,0.97)', 1);
+  var SEGP = 6.0;
+  var wp0 = Math.floor((game.dist + 2.0) / SEGP) * SEGP;
+  ctx.strokeStyle = 'rgba(126,138,150,0.55)';
+  for (var kp = 0; kp < 20; kp++){
+    var wz = wp0 + kp * SEGP;
+    var zj = Math.max(wz - game.dist, 2.0);
+    if (zj > 90) break;
+    var lwj = Math.max(1, 0.05 * FOCAL / zj);
+    var jt = P(-5.15, 0.02, zj), jb = P(-5.15, 1.34, zj);
+    ctx.lineWidth = lwj;
+    ctx.beginPath(); ctx.moveTo(jt[0], jt[1]); ctx.lineTo(jb[0], jb[1]); ctx.stroke();
+    jt = P(5.0, 0.02, zj); jb = P(5.0, 1.34, zj);
+    ctx.beginPath(); ctx.moveTo(jt[0], jt[1]); ctx.lineTo(jb[0], jb[1]); ctx.stroke();
+  }
+
+  /* 雨丝 */
+  if (rainy){
+    var tt = performance.now() / 1000;
+    ctx.strokeStyle = 'rgba(228,240,250,0.34)';
+    ctx.lineWidth = 1.1;
+    for (var r = 0; r < 90; r++){
+      var rx = (r * 137.5) % gW;
+      var ry = (r * 91.7 + tt * 900) % (gH * 0.8);
+      ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 4, ry + 18); ctx.stroke();
+    }
+  }
+}
+
+/* ============================================================
+   驾驶舱
+   ============================================================ */
+
+/* 驾驶舱：整圈窗框与仪表台都是真实三维盒体，与隧道同一套透视，固定正前方视角 */

@@ -1,0 +1,527 @@
+/* 地铁驾驶模拟器 · 模块：05-cockpit.js */
+'use strict';
+
+var CBK_FZ = 1.30;      // 前风挡框所在平面（司机前方 1.3m）
+
+var CBK_HW = 0.90;      // 前挡风玻璃边缘半宽
+
+var CBK_Y0 = 1.00;      // 窗台 / 仪表台面高度
+
+var CBK_Y1 = 1.90;      // 风挡上沿（上方留一条车顶横梁）
+
+var CBK_OX = 3.0, CBK_OY0 = -1.5, CBK_OY1 = 4.6;   // 框外侧边界（远超画面）
+
+var CBK_XA = 1.10;      // A 柱外缘（A 柱宽 0.20m）
+
+var CBK_XB = 1.42;      // B 柱内侧（侧窗宽 0.32m），B 柱再往外的车壁延伸
+
+var CBK_WY0 = 1.06, CBK_WY1 = 1.82;   // 侧窗上下沿
+
+function drawCockpit(){
+  var FZ = CBK_FZ, XW = CBK_HW, XA = CBK_XA, XB = CBK_XB;
+  var WY0 = CBK_WY0, WY1 = CBK_WY1;
+  var Y0 = CBK_Y0, Y1 = CBK_Y1, OX = CBK_OX, OY0 = CBK_OY0, OY1 = CBK_OY1;
+
+  // ---- 顶棚 / 底部前围板（横贯全幅）----
+  polyFill([P3(-OX, OY1, FZ), P3(OX, OY1, FZ), P3(OX, Y1, FZ), P3(-OX, Y1, FZ)], '#0a1017', 1);
+  polyFill([P3(-OX, OY0, FZ), P3(OX, OY0, FZ), P3(OX, Y0, FZ), P3(-OX, Y0, FZ)], '#0a1017', 1);
+
+  var side, sx;
+  for (side = 0; side < 2; side++){
+    sx = side ? -1 : 1;
+    // 侧壁（B 柱及以外），越靠外越暗
+    var gS = ctx.createLinearGradient(P3(sx * XB, WY1, FZ)[0], 0, P3(sx * OX, WY1, FZ)[0], 0);
+    gS.addColorStop(0, '#1a232d');
+    gS.addColorStop(0.45, '#0e161d');
+    gS.addColorStop(1, '#070b10');
+    polyFill([P3(sx * XB, OY1, FZ), P3(sx * OX, OY1, FZ), P3(sx * OX, OY0, FZ), P3(sx * XB, OY0, FZ)], gS, 1);
+
+    // A 柱与侧窗之间、侧窗上下的框板
+    polyFill([P3(sx * XW, Y1, FZ), P3(sx * XB, Y1, FZ), P3(sx * XB, Y0, FZ), P3(sx * XW, Y0, FZ)], '#0d151d', 1);
+
+    // 侧窗玻璃（固定视角下看不到车外，做深色玻璃 + 反光）
+    var gWg = ctx.createLinearGradient(P3(sx * XA, WY1, FZ)[0], P3(sx * XA, WY0, FZ)[1],
+                                       P3(sx * XB, WY0, FZ)[0], P3(sx * XB, WY1, FZ)[1]);
+    gWg.addColorStop(0, 'rgba(96,132,166,0.30)');
+    gWg.addColorStop(0.42, 'rgba(40,58,78,0.26)');
+    gWg.addColorStop(1, 'rgba(150,186,220,0.16)');
+    polyFill([P3(sx * XA, WY1, FZ), P3(sx * XB, WY1, FZ), P3(sx * XB, WY0, FZ), P3(sx * XA, WY0, FZ)],
+             gWg, 1, 'rgba(150,192,228,0.16)', 1);
+    var wq = [P3(sx * XA, WY1, FZ), P3(sx * XB, WY1, FZ), P3(sx * XB, WY0, FZ), P3(sx * XA, WY0, FZ)];
+    var gWr = ctx.createLinearGradient(wq[0][0], wq[0][1], wq[2][0], wq[2][1]);
+    gWr.addColorStop(0, 'rgba(214,236,255,0.16)');
+    gWr.addColorStop(0.45, 'rgba(214,236,255,0.02)');
+    gWr.addColorStop(0.62, 'rgba(226,242,255,0.20)');
+    gWr.addColorStop(0.74, 'rgba(214,236,255,0.03)');
+    gWr.addColorStop(1, 'rgba(214,236,255,0)');
+    polyFill(wq, gWr, 1);
+
+    // ---- A 柱：从上到下略微外张的柱身（带受光面）----
+    var ab = (sx > 0) ? [P3(XW, Y1, FZ), P3(XA, Y1, FZ), P3(XA + 0.05, Y0, FZ), P3(XW + 0.05, Y0, FZ)]
+                      : [P3(-XW, Y1, FZ), P3(-XA, Y1, FZ), P3(-XA - 0.05, Y0, FZ), P3(-XW - 0.05, Y0, FZ)];
+    var gA = ctx.createLinearGradient(ab[0][0], 0, ab[1][0], 0);
+    gA.addColorStop(0, '#23303c');
+    gA.addColorStop(0.35, '#141d26');
+    gA.addColorStop(1, '#080c11');
+    polyFill(ab, gA, 1, 'rgba(170,205,235,0.22)', 1.2);
+
+    // A 柱内侧收边（风挡那一边的亮棱）
+    var e1 = P3(sx * XW, Y1, FZ), e2 = P3(sx * XW, Y0, FZ);
+    ctx.beginPath();
+    ctx.moveTo(e1[0], e1[1]); ctx.lineTo(e2[0], e2[1]);
+    ctx.strokeStyle = 'rgba(178,212,244,0.34)';
+    ctx.lineWidth = 2; ctx.stroke();
+  }
+
+  // ---- 仪表台（水平台面 + 立面）----
+  var sillPt = P3(0, Y0, FZ);
+  var gD = ctx.createLinearGradient(0, sillPt[1], 0, gH);
+  gD.addColorStop(0, '#232e3a');
+  gD.addColorStop(0.45, '#161f29');
+  gD.addColorStop(1, '#0a1016');
+  polyFill([P3(-OX, Y0, 0.24), P3(OX, Y0, 0.24), P3(OX, Y0, FZ), P3(-OX, Y0, FZ)], gD, 1);
+  polyFill([P3(-OX, Y0 - 0.02, 0.24), P3(OX, Y0 - 0.02, 0.24),
+            P3(OX, Y0 - 0.85, 0.24), P3(-OX, Y0 - 0.85, 0.24)], '#060a0f', 1);
+
+  // ---- 前挡风玻璃的斜向反光 ----
+  var q = [P3(-XW, Y1, FZ), P3(XW, Y1, FZ), P3(XW, Y0, FZ), P3(-XW, Y0, FZ)];
+  var gG = ctx.createLinearGradient(q[0][0], q[0][1], q[2][0], q[2][1]);
+  gG.addColorStop(0, 'rgba(200,225,248,0.10)');
+  gG.addColorStop(0.30, 'rgba(200,225,248,0.02)');
+  gG.addColorStop(0.42, 'rgba(226,240,255,0.14)');
+  gG.addColorStop(0.52, 'rgba(200,225,248,0.03)');
+  gG.addColorStop(1, 'rgba(200,225,248,0.0)');
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(q[0][0], q[0][1]);
+  ctx.lineTo(q[1][0], q[1][1]);
+  ctx.lineTo(q[2][0], q[2][1]);
+  ctx.lineTo(q[3][0], q[3][1]);
+  ctx.closePath();
+  ctx.fillStyle = gG;
+  ctx.fill();
+  ctx.restore();
+
+  // ---- 台面接缝 ----
+  var d1 = P3(-XW, Y0, 0.88), d2 = P3(XW, Y0, 0.88);
+  ctx.beginPath();
+  ctx.moveTo(d1[0], d1[1]); ctx.lineTo(d2[0], d2[1]);
+  ctx.strokeStyle = 'rgba(150,192,228,0.16)';
+  ctx.lineWidth = 1.2; ctx.stroke();
+}
+
+/* 车厢框体的三维投影（坐姿视高，与隧道同一套透视，不带线路 S 弯） */
+
+var CAMY_CAB = 1.34;
+
+function P3(lx, y, z){
+  if (z < 0.16) z = 0.16;
+  return [cxS + lx * FOCAL / z, cyS - (y - CAMY_CAB) * FOCAL / z];
+}
+
+/* ---------- 风挡雨滴 + 雨刮 ---------- */
+
+function glassQuad(){
+  var a = P3(-CBK_HW, CBK_Y1, CBK_FZ), b = P3(CBK_HW, CBK_Y1, CBK_FZ);
+  var c = P3(CBK_HW, CBK_Y0, CBK_FZ), d = P3(-CBK_HW, CBK_Y0, CBK_FZ);
+  return [a, b, c, d];
+}
+
+function updateRain(dt){
+  if (RAIN.on && game.over > 0.30){
+    if (RAIN.drops.length < 110 && Math.random() < dt * 24){
+      RAIN.drops.push({ u: Math.random(), v: Math.random() * 0.85, a: 0.55, s: 0.4 + Math.random() * 0.9, r: 2 + Math.random() * 3 });
+    }
+  }
+  for (var i = RAIN.drops.length - 1; i >= 0; i--){
+    var d = RAIN.drops[i];
+    d.v += dt * 0.030 * d.s;
+    if (d.v > 1.02){ d.v = -0.04; d.u = Math.random(); }
+    if (game.wiper){
+      var ph = 0.5 - 0.5 * Math.cos(RAIN.wipe * 2.6);
+      if (Math.abs(d.u - ph) < 0.12) d.a -= dt * 0.85;
+    }
+    if (d.a <= 0.02) RAIN.drops.splice(i, 1);
+  }
+  if (game.wiper) RAIN.wipe += dt;
+}
+
+function drawWindshieldRain(){
+  if (!RAIN.drops.length && !game.wiper) return;
+  var q = glassQuad();
+  var x0 = q[0][0], x1 = q[1][0], y0 = q[0][1], y1 = q[2][1];
+  var wid = x1 - x0, hgt = y1 - y0;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[1][0], q[1][1]);
+  ctx.lineTo(q[2][0], q[2][1]); ctx.lineTo(q[3][0], q[3][1]);
+  ctx.closePath(); ctx.clip();
+  for (var i = 0; i < RAIN.drops.length; i++){
+    var d = RAIN.drops[i];
+    var x = x0 + wid * d.u, y = y0 + hgt * d.v;
+    ctx.globalAlpha = Math.min(0.8, Math.max(0.04, d.a));
+    ctx.fillStyle = 'rgba(222,238,250,0.95)';
+    ctx.beginPath(); ctx.ellipse(x, y, d.r * 0.78, d.r, 0, 0, 6.2832); ctx.fill();
+    ctx.globalAlpha = Math.min(0.95, d.a * 1.3);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.beginPath(); ctx.ellipse(x - d.r * 0.24, y - d.r * 0.34, d.r * 0.2, d.r * 0.26, 0, 0, 6.2832); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  if (game.wiper){
+    var ph = 0.5 - 0.5 * Math.cos(RAIN.wipe * 2.6);
+    var px = x0 + wid * 0.5, py = y1 + hgt * 0.14;
+    var tx = x0 + wid * ph, ty = y0 - hgt * 0.03;
+    ctx.strokeStyle = 'rgba(18,22,28,0.9)';
+    ctx.lineWidth = Math.max(3, hgt * 0.022);
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.strokeStyle = 'rgba(96,108,124,0.85)';
+    ctx.lineWidth = Math.max(2, hgt * 0.012);
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function wiperGeom(){
+  var w = Math.min(gH * 0.185, gW * 0.16), h = gH * 0.072;
+  return { x: gW - gH * 0.255 - gH * 0.10 - w, y: gH * 0.235, w: w, h: h };
+}
+
+function drawWiperBtn(){
+  var r = wiperGeom();
+  rr(r.x, r.y, r.w, r.h, r.h * 0.32);
+  ctx.fillStyle = game.wiper ? 'rgba(46,190,146,0.94)' : 'rgba(26,38,50,0.92)';
+  ctx.fill();
+  ctx.strokeStyle = game.wiper ? 'rgba(150,255,224,0.62)' : 'rgba(140,180,215,0.32)';
+  ctx.lineWidth = 1.3; ctx.stroke();
+  txt('雨刮', r.x + r.w / 2, r.y + r.h / 2, r.h * 0.44, game.wiper ? '#f2fffb' : '#cfe0ee', 'center', 700);
+}
+
+function polyFill(pts, fill, alpha, stroke, lw){
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  if (alpha !== undefined) ctx.globalAlpha = alpha;
+  if (fill){ ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke){ ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+  if (alpha !== undefined) ctx.globalAlpha = 1;
+}
+
+function drawLever(){
+  var G = leverGeom();
+  var cx = G.x + G.w / 2;
+  var zeroY = leverY(0, G);
+  var knobY = leverY(game.notch, G);
+
+  // 底座
+  ctx.save();
+  rr(G.x - G.w * 0.72, G.y - G.h * 0.055, G.w * 2.4, G.h * 1.10, gH * 0.014);
+  ctx.fillStyle = 'rgba(8,12,17,0.82)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(110,150,185,0.20)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // 滑槽
+  rr(cx - G.w * 0.19, G.y, G.w * 0.38, G.h, G.w * 0.19);
+  ctx.fillStyle = '#11171e';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(90,120,150,0.25)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // 刻度
+  for (var i = -30; i <= 100; i += 10){
+    var ty = leverY(i, G);
+    ctx.beginPath();
+    ctx.moveTo(cx - G.w * 0.36, ty);
+    ctx.lineTo(cx - G.w * 0.24, ty);
+    ctx.strokeStyle = i === 0 ? 'rgba(190,215,235,0.55)' : 'rgba(120,150,175,0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // 牵引 / 制动色条
+  var bar = ctx.createLinearGradient(0, G.y, 0, G.y + G.h);
+  if (game.notch > 0){
+    bar.addColorStop(0, 'rgba(80,240,180,0.85)');
+    bar.addColorStop(1, 'rgba(80,240,180,0.15)');
+    ctx.strokeStyle = bar;
+  } else {
+    bar.addColorStop(0, 'rgba(255,90,90,0.15)');
+    bar.addColorStop(1, 'rgba(255,90,90,0.85)');
+    ctx.strokeStyle = bar;
+  }
+  ctx.beginPath();
+  ctx.moveTo(cx, zeroY);
+  ctx.lineTo(cx, knobY);
+  ctx.lineWidth = G.w * 0.16;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+
+  // 零位线
+  ctx.beginPath();
+  ctx.moveTo(cx - G.w * 0.55, zeroY);
+  ctx.lineTo(cx + G.w * 0.55, zeroY);
+  ctx.strokeStyle = 'rgba(200,220,240,0.30)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // 手柄头
+  rr(G.x, knobY - G.knobH / 2, G.w, G.knobH, G.w * 0.22);
+  var kg = ctx.createLinearGradient(G.x, knobY - G.knobH / 2, G.x + G.w, knobY + G.knobH / 2);
+  kg.addColorStop(0, '#39434f');
+  kg.addColorStop(0.45, '#20272f');
+  kg.addColorStop(1, '#0d1218');
+  ctx.fillStyle = kg;
+  ctx.fill();
+  ctx.strokeStyle = game.notch > 0 ? 'rgba(90,240,180,0.55)'
+                 : (game.notch < 0 ? 'rgba(255,110,110,0.6)' : 'rgba(160,185,210,0.45)');
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 握纹
+  ctx.strokeStyle = 'rgba(190,215,235,0.22)';
+  ctx.lineWidth = 1;
+  for (var j = 1; j <= 3; j++){
+    var yy = knobY - G.knobH / 2 + (G.knobH * j / 4);
+    ctx.beginPath();
+    ctx.moveTo(G.x + G.w * 0.22, yy);
+    ctx.lineTo(G.x + G.w * 0.78, yy);
+    ctx.stroke();
+  }
+
+  // 数值
+  var n = game.notch;
+  var col = n > 0 ? '#4ff0b6' : (n < 0 ? '#ff6b6b' : 'rgba(190,210,228,0.85)');
+  txt(n > 0 ? '+' + n : String(Math.abs(n)), cx - G.w * 0.42, knobY, gH * 0.036, col, 'right', 700);
+  ctx.restore();
+
+  // 刻度文字
+  txt('100', cx - G.w * 0.72, G.y + G.knobH / 2 - 2, gH * 0.020, 'rgba(180,205,225,0.5)', 'right', 500);
+  txt('0',   cx - G.w * 0.72, zeroY, gH * 0.020, 'rgba(200,225,240,0.7)', 'right', 500);
+  txt('30', cx - G.w * 0.72, G.y + G.h - G.knobH / 2 + 2, gH * 0.020, 'rgba(180,205,225,0.5)', 'right', 500);
+  txt('制 动', cx, G.y + G.h + gH * 0.032, gH * 0.022, 'rgba(255,120,120,0.6)', 'center', 500);
+  txt('牵 引', cx, G.y - gH * 0.032, gH * 0.022, 'rgba(90,240,180,0.65)', 'center', 500);
+}
+
+function drawGauge(){
+  var cx0 = gW * 0.122, cy0 = gH * 0.905, r = gH * 0.124;
+  var a0 = Math.PI * 0.76, a1 = Math.PI * 2.24;
+  var kmh = clamp(game.v * 3.6, 0, 120);
+
+  ctx.beginPath();
+  ctx.arc(cx0, cy0, r + gH * 0.014, a0 - 0.06, a1 + 0.06);
+  ctx.lineWidth = gH * 0.034;
+  ctx.strokeStyle = 'rgba(6,9,13,0.92)';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx0, cy0, r, a0, a1);
+  ctx.lineWidth = gH * 0.017;
+  ctx.strokeStyle = 'rgba(66,82,100,0.45)';
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  var grd = ctx.createLinearGradient(cx0 - r, cy0, cx0 + r, cy0);
+  grd.addColorStop(0, '#3fe0b0');
+  grd.addColorStop(0.55, '#6ad4ff');
+  grd.addColorStop(1, '#ffb347');
+  ctx.beginPath();
+  ctx.arc(cx0, cy0, r, a0, a0 + (a1 - a0) * kmh / 120);
+  ctx.strokeStyle = grd;
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+
+  for (var i = 0; i <= 12; i++){
+    var a = a0 + (a1 - a0) * i / 12;
+    var r1 = r - gH * 0.006, r2 = r + gH * 0.012;
+    ctx.beginPath();
+    ctx.moveTo(cx0 + Math.cos(a) * r1, cy0 + Math.sin(a) * r1);
+    ctx.lineTo(cx0 + Math.cos(a) * r2, cy0 + Math.sin(a) * r2);
+    ctx.strokeStyle = i >= 10 ? 'rgba(255,140,110,0.55)' : 'rgba(150,180,205,0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  var an = a0 + (a1 - a0) * kmh / 120;
+  ctx.beginPath();
+  ctx.moveTo(cx0 - Math.cos(an) * r * 0.12, cy0 - Math.sin(an) * r * 0.12);
+  ctx.lineTo(cx0 + Math.cos(an) * r * 0.86, cy0 + Math.sin(an) * r * 0.86);
+  ctx.strokeStyle = '#ffe6bd';
+  ctx.lineWidth = gH * 0.006;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx0, cy0, gH * 0.012, 0, Math.PI * 2);
+  ctx.fillStyle = '#20272f';
+  ctx.fill();
+
+  txt(String(Math.round(kmh)), cx0, cy0 - r * 0.10, gH * 0.092, '#e9f7ff', 'center', 700);
+  txt('km/h', cx0, cy0 + r * 0.32, gH * 0.024, 'rgba(176,203,225,0.72)', 'center', 500);
+
+  var n = game.notch;
+  var lab = n > 0 ? '牵引 ' + n : (n < 0 ? '制动 ' + Math.abs(n) : '惰行 0');
+  var lc = n > 0 ? '#4ff0b6' : (n < 0 ? '#ff7070' : 'rgba(190,208,224,0.85)');
+  var py = cy0 - r * 1.30;
+  ctx.font = '600 ' + (gH * 0.026) + 'px ' + FONT_STACK;
+  var lw2 = ctx.measureText(lab).width + gH * 0.05;
+  rr(cx0 - lw2 / 2, py - gH * 0.024, lw2, gH * 0.048, gH * 0.024);
+  ctx.fillStyle = 'rgba(7,12,17,0.55)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120,190,220,0.22)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  txt(lab, cx0, py, gH * 0.026, lc, 'center', 600);
+}
+
+/* 车门键几何：开关门合成一个键 */
+
+function doorGeom(){
+  var bw = gH * 0.400, bh = gH * 0.100;
+  return { x: gW * 0.605 - bw / 2, y: gH * 0.846, w: bw, h: bh };
+}
+
+function canOpenDoor(){
+  return game.door === 'closed' && game.v < 0.15 && !game.holdStop &&
+         Math.abs(game.nextStop - game.dist) <= 7;
+}
+
+function canCloseDoor(){ return game.door === 'open' && game.dwell >= game.dwellNeed; }
+
+/* 一个键：门关着就开，门开够 3.5 秒就关 */
+
+function doDoor(){
+  if (game.door === 'closed') doOpenDoor();
+  else if (game.door === 'open') doCloseDoor();
+  else toast('车门正在动作', '#ffce63');
+}
+
+function drawDoorButtons(){
+  var G = doorGeom();
+  var openable = canOpenDoor(), closeable = canCloseDoor();
+  var lab, col, on, prog = 0;
+
+  if (game.door === 'closed'){
+    lab = openable ? '开门' : '开门'; col = '#3ddc9a'; on = openable;
+  } else if (game.door === 'opening'){
+    lab = '开门中…'; col = '#3ddc9a'; on = false; prog = game.doorP;
+  } else if (game.door === 'open'){
+    if (closeable){ lab = '关门'; col = '#ffc255'; on = true; }
+    else { lab = '等待 ' + Math.max(0, (game.dwellNeed - game.dwell)).toFixed(1) + 's'; col = '#9fe8ff'; on = false; }
+    prog = 1;
+  } else {
+    lab = '关门中…'; col = '#ffc255'; on = false; prog = game.doorP;
+  }
+
+  rr(G.x, G.y, G.w, G.h, G.h * 0.30);
+  ctx.fillStyle = on ? 'rgba(9,22,20,0.94)' : 'rgba(10,14,19,0.68)';
+  ctx.fill();
+  ctx.strokeStyle = on ? col : 'rgba(120,150,180,0.22)';
+  ctx.lineWidth = on ? 2 : 1;
+  ctx.stroke();
+
+  // 门开度：填在按键里
+  if (prog > 0){
+    rr(G.x + 1, G.y + 1, (G.w - 2) * prog, G.h - 2, G.h * 0.30);
+    ctx.fillStyle = game.door === 'closed' ? 'rgba(63,220,154,0.10)' : 'rgba(63,220,154,0.16)';
+    ctx.fill();
+  }
+
+  txt(lab, G.x + G.w / 2, G.y + G.h / 2, gH * 0.033,
+      on ? col : 'rgba(160,188,208,0.55)', 'center', 700);
+
+  // 状态行
+  var st = '', scol = 'rgba(170,200,220,0.82)';
+  if (game.door === 'closed'){
+    if (game.holdStop){ st = '车门已关 · 本站完成'; scol = 'rgba(110,240,185,0.9)'; }
+    else if (openable){ st = '车门已关 · 请开门'; scol = 'rgba(160,235,255,0.9)'; }
+    else { st = '车门已关'; }
+  } else if (game.door === 'opening'){ st = '开门中…'; }
+  else if (game.door === 'open'){
+    var own = Math.max(0, game.dwellNeed - game.dwell);
+    st = own > 0 ? '车门已开 · ' + own.toFixed(1) + 's 后可关门' : '车门已开 · 可以关门';
+    scol = own > 0 ? '#9fe8ff' : '#ffc255';
+  } else { st = '关门中…'; }
+  txt(st, G.x + G.w / 2, G.y - gH * 0.032, gH * 0.023, scol, 'center', 600);
+}
+
+function drawHUD(now){
+  // 里程 / 停靠
+  var x1 = gW * 0.255, y1 = gH * 0.862, y2 = gH * 0.918;
+  txt('累计里程', x1, y1, gH * 0.024, 'rgba(160,190,215,0.55)', 'left', 500);
+  txt((Math.max(0, game.dist - game.odoBase) / 1000).toFixed(2) + ' km', x1 + gH * 0.115, y1, gH * 0.030, '#cfe6f8', 'left', 700);
+  txt('停靠成功', x1, y2, gH * 0.024, 'rgba(160,190,215,0.55)', 'left', 500);
+  txt(game.stations + ' 站', x1 + gH * 0.115, y2, gH * 0.030, '#8ff0c0', 'left', 700);
+
+  // 顶部信息条
+  var remain = game.nextStop - game.dist;
+  var main, sub;
+  if (game.holdStop){
+    main = '本站已停稳';
+    sub = '第 ' + game.stations + ' 站';
+  } else if (game.stoppedAt){
+    main = '本站到位';
+    if (game.door === 'closed')      sub = '请开门';
+    else if (game.door === 'opening') sub = '开门中';
+    else if (game.door === 'open')    sub = (game.dwell < game.dwellNeed ? '关门 ' + Math.max(0, game.dwellNeed - game.dwell).toFixed(1) + 's' : '可以关门');
+    else                              sub = '关门中';
+  } else if (remain > 0){
+    main = '下一站';
+    sub = (remain >= 1000 ? (remain / 1000).toFixed(2) + ' km' : Math.round(remain) + ' m');
+  } else {
+    main = '已越过停车标';
+    sub = Math.abs(Math.round(remain)) + ' m';
+  }
+  var cxp = gW * 0.5, cyp = gH * 0.148;
+  ctx.font = '600 ' + (gH * 0.032) + 'px ' + FONT_STACK;
+  var wMain = ctx.measureText(main).width;
+  ctx.font = '700 ' + (gH * 0.038) + 'px ' + FONT_STACK;
+  var wSub = ctx.measureText(sub).width;
+  var pw = wMain + wSub + gH * 0.16, ph = gH * 0.078;
+  rr(cxp - pw / 2, cyp - ph / 2, pw, ph, ph / 2);
+  ctx.fillStyle = 'rgba(7,12,17,0.62)';
+  ctx.fill();
+  ctx.strokeStyle = remain < 200 ? 'rgba(255,200,90,0.5)' : 'rgba(120,190,220,0.28)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  txt(main, cxp - pw / 2 + gH * 0.070, cyp, gH * 0.030, 'rgba(175,205,228,0.85)', 'left', 500);
+  txt(sub, cxp + pw / 2 - gH * 0.070, cyp, gH * 0.038,
+      remain < 200 ? '#ffcd66' : '#9fe8ff', 'right', 700);
+
+  // 限速提示
+  txt('限速 100 km/h', gW - gH * 0.055, gH * 0.075, gH * 0.024, 'rgba(160,190,215,0.45)', 'right', 500);
+
+  // 超速警告
+  if (game.v * 3.6 > 100 && Math.floor(now / 320) % 2 === 0){
+    txt('超 速', gW * 0.5, gH * 0.245, gH * 0.050, 'rgba(255,90,90,0.92)', 'center', 800);
+  }
+
+  // 开关门按钮
+  drawDoorButtons();
+
+  // 提示
+  txt('上推手柄加速 · 中间匀速 · 下拉制动', gW * 0.5, gH * 0.962, gH * 0.022, 'rgba(150,178,200,0.55)', 'center', 500);
+
+  // 消息
+  if (game.msg){
+    var el = now - game.msgT;
+    if (el < 2400){
+      var al = el < 200 ? el / 200 : (el > 1900 ? (2400 - el) / 500 : 1);
+      ctx.globalAlpha = clamp(al, 0, 1);
+      var my = gH * 0.385;
+      ctx.font = '700 ' + (gH * 0.040) + 'px ' + FONT_STACK;
+      var mw = ctx.measureText(game.msg).width;
+      rr(gW * 0.5 - mw / 2 - gH * 0.02, my - gH * 0.032, mw + gH * 0.04, gH * 0.064, gH * 0.032);
+      ctx.fillStyle = 'rgba(4,8,12,0.55)';
+      ctx.fill();
+      txt(game.msg, gW * 0.5, my, gH * 0.040, game.msgColor, 'center', 700);
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+/* ============================================================
+   主循环
+   ============================================================ */
