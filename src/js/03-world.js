@@ -771,6 +771,30 @@ function drawScreenDoors(){
   }
 }
 
+/* 洞口：把坡顶那一块画成“亮着的天”，读起来就是隧道往上升、出口在上方 */
+function drawPortal(){
+  var r = rampAt(game.dist + 2);
+  if (!r || r.k < 0.22) return;
+  var z = r.top - game.dist;
+  if (z < 2.0 || z > 84) return;
+  var f = fog(z), s = 1 - f * 0.22;
+  var a0 = clamp((r.k - 0.18) / 0.25, 0, 1) * s;
+  if (a0 < 0.04) return;
+
+  var top = P(0, 4.16, z), bot = P(0, 0.02, z);
+  var g = ctx.createLinearGradient(0, top[1], 0, bot[1]);
+  g.addColorStop(0, 'rgba(96,164,224,' + (0.92 * a0).toFixed(2) + ')');
+  g.addColorStop(0.45, 'rgba(204,230,246,' + (0.92 * a0).toFixed(2) + ')');
+  g.addColorStop(1, 'rgba(238,246,250,' + (0.92 * a0).toFixed(2) + ')');
+  quad4p(P(-3.22, 0.02, z), P(-3.22, 4.16, z), P(3.22, 4.16, z), P(3.22, 0.02, z), g, 1);
+
+  // 洞口一圈水泥边
+  var col = 'rgba(198,208,218,' + (0.85 * a0).toFixed(2) + ')';
+  quad4p(P(-3.36, 0.00, z), P(-3.36, 4.26, z), P(-3.22, 4.26, z), P(-3.22, 0.00, z), col, 1);
+  quad4p(P(3.22, 0.00, z), P(3.22, 4.26, z), P(3.36, 4.26, z), P(3.36, 0.00, z), col, 1);
+  quad4p(P(-3.36, 4.16, z), P(-3.36, 4.26, z), P(3.36, 4.26, z), P(3.36, 4.16, z), col, 1);
+}
+
 function drawVignette(){
   var vg = ctx.createRadialGradient(cxS, cyS * 0.98, gH * 0.05, cxS, cyS * 0.98, Math.max(gW, gH) * 0.85);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
@@ -863,6 +887,7 @@ function drawWorld(){
   } else {
     drawTunnelScene();
   }
+  if (over < 0.9) drawPortal();
   drawVignette();
   drawFloor();
   drawWalkway();
@@ -885,7 +910,7 @@ function drawWorld(){
   // 隧道深处压暗，强化纵深感
   if (over < 0.25){
     var dg = ctx.createRadialGradient(cxS, cyS, 0, cxS, cyS, gH * 0.34);
-    dg.addColorStop(0, 'rgba(0,0,0,0.55)');
+    dg.addColorStop(0, 'rgba(0,0,0,' + (0.55 * (1 - over * 2.2 < 0 ? 0 : 1 - over * 2.2)).toFixed(2) + ')');
     dg.addColorStop(0.55, 'rgba(0,0,0,0.20)');
     dg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = dg;

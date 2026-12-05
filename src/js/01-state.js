@@ -57,7 +57,7 @@ function nextStationAfter(d){
    地下 → 地上的爬坡：坡脚在站界前 RAMP_LEN 处，坡顶在站界前 80m，
    坡顶之后就是平的高架，站台正好落在平段上
    ============================================================ */
-var RAMP_LEN = 150, RAMP_H = 11.0, RAMP_TOP_BACK = 80;
+var RAMP_LEN = 110, RAMP_H = 16.0, RAMP_TOP_BACK = 80;
 
 /* 坡道剖面：坡脚 → 坡顶线性升到 RAMP_H，坡顶之后一直保持在高架上 */
 function rampAt(d){
