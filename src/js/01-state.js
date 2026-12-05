@@ -53,17 +53,48 @@ function nextStationAfter(d){
   return STATION0 + k * STATION_GAP;
 }
 
+/* ============================================================
+   地下 → 地上的爬坡：坡脚在站界前 RAMP_LEN 处，坡顶在站界前 80m，
+   坡顶之后就是平的高架，站台正好落在平段上
+   ============================================================ */
+var RAMP_LEN = 150, RAMP_H = 11.0, RAMP_TOP_BACK = 80;
+
+/* 当前里程是否处在坡道上：返回 {k, s, top, lift} */
+function rampAt(d){
+  if (!game.env) return null;
+  for (var i = 0; i < game.env.length - 1; i++){
+    if (game.env[i] !== 0 || game.env[i + 1] !== 1) continue;
+    var b = stationPos(i + 1);
+    var top = b - RAMP_TOP_BACK;
+    var s0 = top - RAMP_LEN;
+    if (d < s0) return null;
+    if (d <= top){
+      var k0 = (d - s0) / RAMP_LEN;
+      return { k: k0, s: s0, top: top, lift: RAMP_H * (k0 * k0 * (3 - 2 * k0)) };
+    }
+    if (d <= top + 140) return { k: 1, s: s0, top: top, lift: RAMP_H };
+    return null;
+  }
+  return null;
+}
+
+function liftAt(d){
+  var r = rampAt(d);
+  return r ? r.lift : 0;
+}
+
+/* 开口度：0 隧道 / 1 露天；坡道上随着上升逐步“透气”，到坡顶彻底露天 */
 function envAt(d){
   if (!game.env) return 0;
+  var r = rampAt(d);
+  if (r){
+    if (r.k >= 0.999) return 1;
+    return clamp((r.k - 0.35) / 0.65, 0, 1);
+  }
   var i = Math.floor((d - STATION0) / STATION_GAP);
   if (i < 0) i = 0;
   if (i > 5) i = 5;
-  var e0 = game.env[i], e1 = game.env[Math.min(5, i + 1)];
-  if (i < 5){
-    var z = stationPos(i + 1);
-    if (d > z - 30 && d < z + 30) return e0 + (e1 - e0) * ((d - (z - 30)) / 60);
-  }
-  return e0;
+  return game.env[i];
 }
 
 /* 雨 / 雨刮 */

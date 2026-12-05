@@ -832,7 +832,8 @@ function drawWorld(){
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, gW, gH);
 
-  var over = envAt(game.dist + 26);
+  LIFT_NOW = liftAt(game.dist);
+  var over = envAt(game.dist + 2);
   game.over = over;
   OVST = (over >= 0.9);
   if (over >= 0.9){
@@ -881,11 +882,12 @@ function drawWorld(){
 
   /* 坡道过渡：隧道尽头透进来的天光 */
   if (over > 0.02 && over < 0.9){
-    var po = ctx.createRadialGradient(cxS, cyS, 0, cxS, cyS, gW * 0.18);
-    po.addColorStop(0, 'rgba(226,240,250,' + (0.55 * over).toFixed(2) + ')');
-    po.addColorStop(1, 'rgba(226,240,250,0)');
+    var po = ctx.createRadialGradient(cxS, cyS - gH * 0.05, 0, cxS, cyS - gH * 0.05, gW * 0.26);
+    po.addColorStop(0, 'rgba(232,244,252,' + (0.80 * over).toFixed(2) + ')');
+    po.addColorStop(0.55, 'rgba(214,232,246,' + (0.42 * over).toFixed(2) + ')');
+    po.addColorStop(1, 'rgba(214,232,246,0)');
     ctx.fillStyle = po;
-    ctx.beginPath(); ctx.arc(cxS, cyS, gW * 0.18, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(cxS, cyS - gH * 0.05, gW * 0.26, 0, 6.2832); ctx.fill();
   }
   drawStation();
   drawScreenDoors();   // 屏蔽门置于最上层，盖在站台端墙之上

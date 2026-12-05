@@ -58,12 +58,14 @@ function OFF(d){ return 32 * Math.sin(d * 0.0015) + 8 * Math.sin(d * 0.0043 + 1.
 
 /* 透视投影：局部横向坐标 lx、相对地面高度 y、前方距离 z */
 
+var LIFT_NOW = 0;      // 相机所在里程的轨道高程（爬坡时不断变化）
 function P(lx, y, z){
   var off = OFF(game.dist + z) - camOff;
   var x = lx + off;
   var zr = z;
   if (zr < 0.22) zr = 0.22;             // 贴到相机平面时不翻折
-  return [ cxS + x * FOCAL / zr, cyS - (y - CAMY) * FOCAL / zr ];
+  var wy = y + liftAt(game.dist + z) - LIFT_NOW;   // 轨道随坡道升起
+  return [ cxS + x * FOCAL / zr, cyS - (wy - CAMY) * FOCAL / zr ];
 }
 
 /* ---------------- 隧道断面（单位：米） ----------------
