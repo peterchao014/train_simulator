@@ -418,34 +418,6 @@ function drawCoverStation(ts){
         ctx.globalAlpha = trA;
       }
     }
-
-    /* 车尾：把车头掉个头接在车体末端（向外延伸，不吃掉车体） */
-    if (zEnd > 0.6){
-      var zT = zEnd + 0.70, zTC = zT - 0.60;
-      /* 尾端下裙（竖直截面） */
-      poly([P(BXL, BY, zT), P(BXR, BY, zT), P(BXR, BYF, zT), P(BXL, BYF, zT)], '#eaf1f7', 'rgba(56,70,84,0.85)', 1);
-      /* 斜置挡风玻璃（与车头同形，方向相反） */
-      poly([P(BXL, BYF, zT), P(BXR, BYF, zT), P(BXR, BYR, zTC), P(BXL, BYR, zTC)], 'rgba(22,34,46,0.97)', 'rgba(150,172,192,0.8)', 1.4);
-      poly([P(BXL + 0.14, BYF + 0.16, zT - 0.06), P(BXR - 0.20, BYF + 0.16, zT - 0.06),
-            P(BXR - 0.20, BYR - 0.14, zTC + 0.04), P(BXL + 0.14, BYR - 0.14, zTC + 0.04)], 'rgba(176,206,232,0.24)');
-      /* 车顶斜面 */
-      poly([P(BXL, BYR, zTC), P(BXR, BYR, zTC), P(BXR, BYT, zEnd), P(BXL, BYT, zEnd)], 'rgba(200,208,216,0.92)', 'rgba(90,104,120,0.5)', 1);
-      /* 尾脸腰线 */
-      poly([P(BXL, 0.66, zT), P(BXR, 0.66, zT), P(BXR, 0.88, zT), P(BXL, 0.88, zT)], 'rgba(34,102,166,0.92)');
-      poly([P(BXL, BY, zT), P(BXR, BY, zT), P(BXR, 0.40, zT), P(BXL, 0.40, zT)], 'rgba(126,138,150,0.42)');
-      /* 尾部车灯（最左、最右，与车头一致） */
-      var tLights = [P(BXL + 0.30, 0.62, zT), P(BXR - 0.30, 0.62, zT)];
-      var tgs = coverGlow('rgba(255,238,190,0.9)');
-      var tRad = Math.max(1.2, R.w * 0.006);
-      for (var tk = 0; tk < 2; tk++){
-        ctx.fillStyle = 'rgba(255,250,232,0.95)';
-        ctx.beginPath(); ctx.arc(tLights[tk][0], tLights[tk][1], tRad, 0, 6.2832); ctx.fill();
-        var tgr = R.w * 0.10;
-        ctx.globalAlpha = 0.6;
-        ctx.drawImage(tgs, tLights[tk][0] - tgr / 2, tLights[tk][1] - tgr / 2, tgr, tgr);
-        ctx.globalAlpha = 1;
-      }
-    }
     ctx.globalAlpha = 1;
   }
 
