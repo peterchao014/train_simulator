@@ -2,7 +2,7 @@ import os, glob
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
-OUT = os.path.join(ROOT, '地铁驾驶模拟器.html')
+OUT = os.path.join(ROOT, 'dist', '地铁驾驶模拟器.html')
 
 css = open(os.path.join(SRC, 'style.css'), encoding='utf-8').read().strip()
 files = sorted(glob.glob(os.path.join(SRC, 'js', '*.js')))
@@ -25,5 +25,6 @@ html = """<!DOCTYPE html>
 </html>
 """ % (css, scripts)
 
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
 open(OUT, 'w', encoding='utf-8').write(html)
 print('built %s  (%d modules, %.1f KB)' % (os.path.relpath(OUT, ROOT), len(files), len(html.encode())/1024))

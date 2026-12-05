@@ -22,14 +22,15 @@ src/                 源码（按模块拆分，日常改这里）
 tools/
   split.py           一次性拆分脚本（已执行完毕，留作记录）
   build.py           把 src/ 内联成单文件
-地铁驾驶模拟器.html   构建产物：自包含单文件，用于发布
+dist/                构建产物目录（不进 git）
+  地铁驾驶模拟器.html  自包含单文件，用于发布
 ```
 
 ## 改代码的流程
 
 1. 改 `src/js/` 下对应模块（改完刷新 `src/index.html` 即可看效果）。
-2. `python3 tools/build.py` 重新生成根目录的单文件。
-3. 发布：`lark-cli apps +deploy --file-path ./地铁驾驶模拟器.html --app-id app_17k4f8egfrr`。
+2. `python3 tools/build.py` 重新生成 `dist/地铁驾驶模拟器.html`。
+3. 发布：`lark-cli apps +deploy --file-path ./dist/地铁驾驶模拟器.html --app-id app_17k4f8egfrr`。
 4. `git add -A && git commit && git push`。
 
 ## 版本号
