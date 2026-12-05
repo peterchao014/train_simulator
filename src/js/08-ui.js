@@ -110,8 +110,7 @@ function drawSelect(ts){
     g.addColorStop(1, 'rgba(17,26,36,0.95)');
     ctx.fillStyle = g; ctx.fill();
     ctx.strokeStyle = 'rgba(140,180,215,0.34)'; ctx.lineWidth = 1.4; ctx.stroke();
-    txt(key, r.x + r.w * 0.055, r.y + r.h * 0.39, r.h * 0.55, '#e9f4ff', 'left', 800);
-    txt(CITIES[key].desc, r.x + r.w * 0.055, r.y + r.h * 0.78, r.h * 0.31, 'rgba(152,186,215,0.9)', 'left', 500);
+    txt(key, r.x + r.w * 0.055, r.y + r.h * 0.52, r.h * 0.62, '#e9f4ff', 'left', 800);
   }
   drawButton(G.back, '返回', 'ghost', ts);
   ctx.restore();
