@@ -153,7 +153,7 @@ function updateRain(dt){
   /* 摆臂角度：开雨刮时往复摆动，关掉时平滑回位 */
   if (game.wiper){
     RAIN.wipe += dt;
-    var ph = 0.5 - 0.5 * Math.cos(RAIN.wipe * 2.3);
+    var ph = 0.5 - 0.5 * Math.cos(RAIN.wipe * 3.45);
     RAIN.phase += (ph - RAIN.phase) * Math.min(1, dt * 9);
   } else {
     RAIN.phase += (0 - RAIN.phase) * Math.min(1, dt * 3.4);
@@ -163,7 +163,7 @@ function updateRain(dt){
 /* 两支雨刮的摆角：左支斜放、右支横放，同步上摆 */
 function wiperAngles(){
   var ph = RAIN.phase;
-  return { left: -18 - 54 * ph, right: 178 + 74 * ph };
+  return { left: -90 * ph, right: 180 + 90 * ph };   // 停放时两支都横在最下面并重叠，开启后各自上摆 90°
 }
 
 function drawWiperArm(x0, x1, y0, y1, wid, hgt, pivotU, angDeg, len){
