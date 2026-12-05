@@ -362,7 +362,7 @@ function drawLever(){
 function drawGauge(){
   var cx0 = gW * 0.122, cy0 = gH * 0.905, r = gH * 0.124;
   var a0 = Math.PI * 0.76, a1 = Math.PI * 2.24;
-  var kmh = clamp(game.v * 3.6, 0, 120);
+  var kmh = clamp(game.v * 3.6, 0, 150);
 
   ctx.beginPath();
   ctx.arc(cx0, cy0, r + gH * 0.014, a0 - 0.06, a1 + 0.06);
@@ -382,7 +382,7 @@ function drawGauge(){
   grd.addColorStop(0.55, '#6ad4ff');
   grd.addColorStop(1, '#ffb347');
   ctx.beginPath();
-  ctx.arc(cx0, cy0, r, a0, a0 + (a1 - a0) * kmh / 120);
+  ctx.arc(cx0, cy0, r, a0, a0 + (a1 - a0) * kmh / 150);
   ctx.strokeStyle = grd;
   ctx.stroke();
   ctx.lineCap = 'butt';
@@ -398,7 +398,15 @@ function drawGauge(){
     ctx.stroke();
   }
 
-  var an = a0 + (a1 - a0) * kmh / 120;
+  // 120 km/h 限速标记
+  var aLim = a0 + (a1 - a0) * 120 / 150;
+  ctx.beginPath();
+  ctx.arc(cx0, cy0, r, aLim - 0.045, aLim + 0.045);
+  ctx.strokeStyle = 'rgba(255,86,86,0.95)';
+  ctx.lineWidth = gH * 0.010;
+  ctx.stroke();
+
+  var an = a0 + (a1 - a0) * kmh / 150;
   ctx.beginPath();
   ctx.moveTo(cx0 - Math.cos(an) * r * 0.12, cy0 - Math.sin(an) * r * 0.12);
   ctx.lineTo(cx0 + Math.cos(an) * r * 0.86, cy0 + Math.sin(an) * r * 0.86);
@@ -544,10 +552,10 @@ function drawHUD(now){
       remain < 200 ? '#ffcd66' : '#9fe8ff', 'right', 700);
 
   // 限速提示
-  txt('限速 100 km/h', gW - gH * 0.055, gH * 0.075, gH * 0.024, 'rgba(160,190,215,0.45)', 'right', 500);
+  txt('限速 120 km/h', gW - gH * 0.055, gH * 0.075, gH * 0.024, 'rgba(160,190,215,0.45)', 'right', 500);
 
   // 超速警告
-  if (game.v * 3.6 > 100 && Math.floor(now / 320) % 2 === 0){
+  if (game.v * 3.6 > 120 && Math.floor(now / 320) % 2 === 0){
     txt('超 速', gW * 0.5, gH * 0.245, gH * 0.050, 'rgba(255,90,90,0.92)', 'center', 800);
   }
 

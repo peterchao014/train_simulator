@@ -27,7 +27,7 @@ var game = {
   aboutScroll: 0      // “关于”页的滚动量（px）
 };
 
-var VMAX = 33.3;     // ≈120 km/h
+var VMAX = 41.7;     // ≈150 km/h（限速 120，可超速到 150）
 
 var STOP_BACK = 5;   // 停车标比站台末端（端墙）靠后 5m
 
