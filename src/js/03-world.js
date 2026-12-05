@@ -774,25 +774,42 @@ function drawScreenDoors(){
 /* 洞口：把坡顶那一块画成“亮着的天”，读起来就是隧道往上升、出口在上方 */
 function drawPortal(){
   var r = rampAt(game.dist + 2);
-  if (!r || r.k < 0.22) return;
+  if (!r || r.k < 0.12) return;
   var z = r.top - game.dist;
-  if (z < 2.0 || z > 84) return;
+  if (z < 2.0 || z > 300) return;
   var f = fog(z), s = 1 - f * 0.22;
-  var a0 = clamp((r.k - 0.18) / 0.25, 0, 1) * s;
+  var a0 = clamp((r.k - 0.14) / 0.26, 0, 1) * s;
   if (a0 < 0.04) return;
 
-  var top = P(0, 4.16, z), bot = P(0, 0.02, z);
+  // 远处的洞口略微放大，读起来更像“看得见天”；近处按真实尺寸
+  var sx = 1 + 0.35 * clamp((z - 30) / 120, 0, 1);
+  var xw = 3.22 * sx, yTp = 0.02 + 4.14 * sx, xwa = 3.36 * sx, yTa = 0.02 + 4.24 * sx;
+
+  var top = P(0, yTp, z), bot = P(0, 0.02, z);
   var g = ctx.createLinearGradient(0, top[1], 0, bot[1]);
   g.addColorStop(0, 'rgba(96,164,224,' + (0.92 * a0).toFixed(2) + ')');
   g.addColorStop(0.45, 'rgba(204,230,246,' + (0.92 * a0).toFixed(2) + ')');
   g.addColorStop(1, 'rgba(238,246,250,' + (0.92 * a0).toFixed(2) + ')');
-  quad4p(P(-3.22, 0.02, z), P(-3.22, 4.16, z), P(3.22, 4.16, z), P(3.22, 0.02, z), g, 1);
+  quad4p(P(-xw, 0.02, z), P(-xw, yTp, z), P(xw, yTp, z), P(xw, 0.02, z), g, 1);
+
+  // 洞口外的日光晕（越近越亮）
+  var dia = clamp((r.k - 0.22) / 0.38, 0, 1) * a0;
+  if (dia > 0.02){
+    var cyP = (top[1] + bot[1]) / 2, cxP = (top[0] + bot[0]) / 2;
+    var rr0 = Math.max(14, Math.abs(bot[1] - top[1]) * 4.2);
+    var rg = ctx.createRadialGradient(cxP, cyP, 1, cxP, cyP, rr0);
+    rg.addColorStop(0, 'rgba(232,246,255,' + (0.60 * dia).toFixed(2) + ')');
+    rg.addColorStop(0.45, 'rgba(186,220,246,' + (0.30 * dia).toFixed(2) + ')');
+    rg.addColorStop(1, 'rgba(150,196,232,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(cxP, cyP, rr0, 0, 6.2832); ctx.fill();
+  }
 
   // 洞口一圈水泥边
   var col = 'rgba(198,208,218,' + (0.85 * a0).toFixed(2) + ')';
-  quad4p(P(-3.36, 0.00, z), P(-3.36, 4.26, z), P(-3.22, 4.26, z), P(-3.22, 0.00, z), col, 1);
-  quad4p(P(3.22, 0.00, z), P(3.22, 4.26, z), P(3.36, 4.26, z), P(3.36, 0.00, z), col, 1);
-  quad4p(P(-3.36, 4.16, z), P(-3.36, 4.26, z), P(3.36, 4.26, z), P(3.36, 4.16, z), col, 1);
+  quad4p(P(-xwa, 0.00, z), P(-xwa, yTa, z), P(-xw, yTa, z), P(-xw, 0.00, z), col, 1);
+  quad4p(P(xw, 0.00, z), P(xw, yTa, z), P(xwa, yTa, z), P(xwa, 0.00, z), col, 1);
+  quad4p(P(-xwa, yTp, z), P(-xwa, yTa, z), P(xwa, yTa, z), P(xwa, yTp, z), col, 1);
 }
 
 function drawVignette(){
@@ -863,10 +880,13 @@ function drawWorld(){
   function drawTunnelScene(){
     drawBands();
     drawWallLines();
+    // 快到洞口时隧道里会被外面的日光提亮
+    var rk = rampAt(game.dist + 2);
+    var dk = rk ? 1 - 0.62 * clamp((rk.k - 0.42) / 0.58, 0, 1) : 1;
     var wg = ctx.createLinearGradient(0, cyS - gH * 0.36, 0, gH);
     wg.addColorStop(0, 'rgba(120,150,180,0.12)');
-    wg.addColorStop(0.45, 'rgba(0,0,0,0.10)');
-    wg.addColorStop(1, 'rgba(0,0,0,0.62)');
+    wg.addColorStop(0.45, 'rgba(0,0,0,' + (0.10 * dk).toFixed(3) + ')');
+    wg.addColorStop(1, 'rgba(0,0,0,' + (0.62 * dk).toFixed(3) + ')');
     ctx.fillStyle = wg;
     ctx.fillRect(0, 0, gW, gH);
   }
