@@ -1,0 +1,2825 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<title>地铁驾驶模拟器</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;
+    font-family:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;}
+  #stage{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#05070a;}
+  #cv{display:block;width:100%;height:100%;}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv"></canvas></div>
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   地铁驾驶模拟器 · 第一人称驾驶舱 · 单文件 Canvas 实现
+   ============================================================ */
+
+var stage = document.getElementById('stage');
+var cv = document.getElementById('cv');
+var ctx = cv.getContext('2d', { alpha:false });
+
+var gW = 0, gH = 0, dpr = 1, sw = 0, sh = 0, portrait = false;
+var FOCAL = 800, cxS = 0, cyS = 0, baseCY = 0;
+
+var CAMY = 2.15;              // 司机眼高（米）
+var camOff = 0;
+
+/* ---------------- 工具函数 ---------------- */
+function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+function fog(z){ return clamp((z - 6) / 58, 0, 1); }
+function mix(c1, c2, t){
+  return 'rgb(' + Math.round(c1[0] + (c2[0]-c1[0])*t) + ',' +
+                  Math.round(c1[1] + (c2[1]-c1[1])*t) + ',' +
+                  Math.round(c1[2] + (c2[2]-c1[2])*t) + ')';
+}
+function rr(x, y, w, h, r){
+  r = Math.min(r, Math.abs(w)/2, Math.abs(h)/2);
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+var FONT_STACK = '-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif';
+function txt(s, x, y, size, color, align, weight){
+  ctx.font = (weight || 600) + ' ' + size + 'px ' + FONT_STACK;
+  ctx.fillStyle = color;
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(s, x, y);
+}
+
+/* 线路中心线偏移（缓和的 S 弯，制造真实曲线感） */
+function OFF(d){ return 32 * Math.sin(d * 0.0015) + 8 * Math.sin(d * 0.0043 + 1.1); }
+
+/* 透视投影：局部横向坐标 lx、相对地面高度 y、前方距离 z */
+function P(lx, y, z){
+  var off = OFF(game.dist + z) - camOff;
+  var x = lx + off;
+  var zr = z;
+  if (zr < 0.22) zr = 0.22;             // 贴到相机平面时不翻折
+  return [ cxS + x * FOCAL / zr, cyS - (y - CAMY) * FOCAL / zr ];
+}
+
+/* ---------------- 隧道断面（单位：米） ----------------
+   PROF_N：普通段断面（左侧带一条 0.45m 宽、0.6m 高的应急人行边台）
+   PROF_S：站台段断面（右侧墙面内凹成站台，台面高 0.95m，深至 5.6m）
+   两个断面点数一致，便于逐环缝合                                        */
+var PROF_N = [
+  [-2.80, 0.00], [-2.80, 0.60], [-3.25, 0.60], [-3.25, 1.90],
+  [-2.95, 2.85], [-2.45, 3.55], [-1.60, 4.00], [-0.60, 4.20],
+  [ 0.00, 4.24], [ 0.60, 4.20], [ 1.60, 4.00], [ 2.45, 3.55],
+  [ 2.95, 2.85], [ 3.18, 1.90], [ 3.25, 0.80], [ 3.25, 0.40],
+  [ 3.25, 0.00]
+];
+var PROF_S = [
+  [-2.80, 0.00], [-2.80, 0.60], [-3.25, 0.60], [-3.25, 1.90],
+  [-2.95, 2.85], [-2.45, 3.55], [-1.60, 4.00], [-0.60, 4.20],
+  [ 0.00, 4.24], [ 0.60, 4.20], [ 1.60, 4.00], [ 2.45, 3.55],
+  [ 3.25, 3.35], [ 5.60, 2.95], [ 5.60, 0.95], [ 2.80, 0.95],
+  [ 2.80, 0.00]
+];
+var PN = PROF_N.length;
+
+/* 站台（含停车标）在世界里程上的范围，站台长度约等于 6 节车长度 */
+var PLAT_LEN = 70;      // 站台总长（原来的 1/2）
+var stS = 0, stE = 0;      // 站台起止里程（stE 为停车标位置）
+var PLAT_IN = 2.4;         // 站台入口的墙面收口长度（从隧道壁渐变到内凹，不留空口）
+function profAt(w){
+  if (w < stS || w > stE) return PROF_N;
+  var k = (w - stS) / PLAT_IN;
+  if (k >= 1) return PROF_S;
+  if (k < 0) k = 0;
+  var out = [], i;
+  for (i = 0; i < PN; i++){
+    out.push([PROF_N[i][0] + (PROF_S[i][0] - PROF_N[i][0]) * k,
+              PROF_N[i][1] + (PROF_S[i][1] - PROF_N[i][1]) * k]);
+  }
+  return out;
+}
+var WALL_N = [46, 52, 62], WALL_F = [7, 9, 12];
+var RAIL_N = [186, 196, 212], RAIL_F = [18, 21, 26];
+var TIE_N  = [58, 55, 52],  TIE_F  = [11, 10, 9];
+
+/* ---------------- 光晕贴图 ---------------- */
+var glowSprite = (function(){
+  var c = document.createElement('canvas');
+  c.width = c.height = 128;
+  var g = c.getContext('2d');
+  var rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  rg.addColorStop(0,   'rgba(255,246,222,1)');
+  rg.addColorStop(0.22,'rgba(255,236,196,0.62)');
+  rg.addColorStop(0.55,'rgba(255,224,170,0.18)');
+  rg.addColorStop(1,   'rgba(255,220,160,0)');
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 128, 128);
+  return c;
+})();
+var glowCool = (function(){
+  var c = document.createElement('canvas');
+  c.width = c.height = 128;
+  var g = c.getContext('2d');
+  var rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  rg.addColorStop(0,   'rgba(210,240,255,0.95)');
+  rg.addColorStop(0.3, 'rgba(150,215,255,0.35)');
+  rg.addColorStop(1,   'rgba(120,200,255,0)');
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 128, 128);
+  return c;
+})();
+
+/* ---------------- 游戏状态 ---------------- */
+var OVST = false;   // 当前为露天高架站
+var game = {
+  v: 0,              // 车速 m/s
+  notch: 0,          // 手柄级位：-30..100
+  dist: 1000,        // 累计里程 m（出生即停在停车标上）
+  odoBase: 1000,     // 里程表零点（HUD 从这里开始计 0）
+  nextStop: 1000,    // 下一站停车标里程 m（同时也是站台末端）
+  stations: 0,
+  moving: false,
+  holdStop: false,   // 本站已完成开关门，站台/停车标保持
+  stoppedAt: true,   // 出生即停在停车标
+  dwellNeed: 5,      // 本站开门后需等待的秒数（首次 5s，之后 3.5s）
+  door: 'open',      // 出生时车门已打开
+  doorP: 1,          // 门开度 0..1
+  dwell: 0,          // 开门后的停留时间
+  dwellReady: false,
+  closeHinted: false, // 关门提示只弹一次
+  plats: [],          // 已存在过的站台世界里程区间（驶离时短期保留，避免站台突然消失）
+  msg: '', msgColor: '#9fe8ff', msgT: -9999,
+  screen: 'menu',     // menu / about / play / select / route
+  city: '', env: null, rain: false, wiper: false, over: 0, pickCity: '',
+  aboutScroll: 0      // “关于”页的滚动量（px）
+};
+var VMAX = 33.3;     // ≈120 km/h
+var STOP_BACK = 5;   // 停车标比站台末端（端墙）靠后 5m
+var DOOR_WAIT = 3.5; // 常规开门后必须等待的时间（秒）
+
+/* ---------- 城市 / 线路 / 地上地下环境 ---------- */
+var CITIES = {
+  '北京': { env: [0,0,0,1,1,1], names: ['国贸','建国门','东单','西直门','知春路','回龙观'], desc: '前 3 站地下 · 后 3 站高架' },
+  '上海': { env: [0,0,0,0,0,0], names: ['人民广场','静安寺','徐家汇','陆家嘴','世纪大道','中山公园'], desc: '全线地下隧道' },
+  '重庆': { env: [1,1,1,1,1,1], names: ['较场口','临江门','小什字','两路口','大坪','红旗河沟'], desc: '全线高架 · 白天（可能下雨）' }
+};
+var CITY_KEYS = ['北京', '上海', '重庆'];
+var STATION0 = 1000, STATION_GAP = 1200;
+function stationPos(i){ return STATION0 + i * STATION_GAP; }
+function nextStationAfter(d){
+  var k = Math.floor((d - STATION0) / STATION_GAP) + 1;
+  if (k > 100) k = 100;
+  return STATION0 + k * STATION_GAP;
+}
+function envAt(d){
+  if (!game.env) return 0;
+  var i = Math.floor((d - STATION0) / STATION_GAP);
+  if (i < 0) i = 0;
+  if (i > 5) i = 5;
+  var e0 = game.env[i], e1 = game.env[Math.min(5, i + 1)];
+  if (i < 5){
+    var z = stationPos(i + 1);
+    if (d > z - 30 && d < z + 30) return e0 + (e1 - e0) * ((d - (z - 30)) / 60);
+  }
+  return e0;
+}
+/* 雨 / 雨刮 */
+var RAIN = { drops: [], on: false, wipe: 0 };
+function startCity(c){
+  var C = CITIES[c];
+  game.city = c;
+  game.env = C.env.slice();
+  game.rain = (C.env.indexOf(1) >= 0) ? (Math.random() < 0.5) : false;
+  RAIN.on = game.rain; RAIN.drops.length = 0; RAIN.wipe = 0;
+  game.wiper = false;
+  game.dist = STATION0; game.odoBase = STATION0; game.nextStop = STATION0;
+  game.v = 0; game.notch = 0; game.stations = 0; game.plats = [];
+  game.door = 'open'; game.doorP = 1; game.dwell = 0; game.dwellReady = false;
+  game.stoppedAt = true; game.moving = false; game.holdStop = false;
+  game.dwellNeed = 5; game.closeHinted = false;
+  game.screen = 'play'; lastT = 0;
+}
+
+function setNextStation(ns){
+  var oldE = game.nextStop + STOP_BACK;
+  if (Math.abs(oldE - game.dist) < PLAT_LEN + 120){
+    var dup = false;
+    for (var i = 0; i < game.plats.length; i++) if (Math.abs(game.plats[i].e - oldE) < 1) dup = true;
+    if (!dup) game.plats.push({ s: oldE - PLAT_LEN, e: oldE });
+  }
+  game.nextStop = ns;
+}
+
+function toast(msg, color){
+  game.msg = msg;
+  game.msgColor = color || '#9fe8ff';
+  game.msgT = performance.now();
+}
+
+/* ---------------- 布局 / 强制横版 ---------------- */
+function layout(){
+  sw = window.innerWidth;
+  sh = window.innerHeight;
+  portrait = sh > sw;                 // 只根据窗口比例判断，不读设备方向
+  gW = portrait ? sh : sw;
+  gH = portrait ? sw : sh;
+
+  stage.style.width  = gW + 'px';
+  stage.style.height = gH + 'px';
+  stage.style.transform = portrait
+      ? 'translateX(' + sw + 'px) rotate(90deg)'
+      : 'none';
+
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width  = Math.round(gW * dpr);
+  cv.height = Math.round(gH * dpr);
+  cv.style.width  = '100%';
+  cv.style.height = '100%';
+
+  FOCAL = gH * 1.05;
+  baseCY = gH * 0.545;
+}
+
+/* 屏幕坐标 -> 舞台内部坐标（考虑 90° 旋转） */
+function toLocal(px, py){
+  if (portrait) return [py, sw - px];
+  return [px, py];
+}
+
+/* 手柄级位 -> 轨道位置的非线性映射：
+   中间 ±6 级放大 2.2 倍，让 1~3 这种小牵引量有足够行程，不会一拖就滑回 0 */
+var NOTCH_LO = -30, NOTCH_HI = 100, NOTCH_FINE = 6, NOTCH_GAIN = 3.5;
+function notchW(n){
+  if (n <= -NOTCH_FINE) return n - NOTCH_LO;
+  if (n < NOTCH_FINE)   return (-NOTCH_FINE - NOTCH_LO) + (n + NOTCH_FINE) * NOTCH_GAIN;
+  return (-NOTCH_FINE - NOTCH_LO) + 2 * NOTCH_FINE * NOTCH_GAIN + (n - NOTCH_FINE);
+}
+var NOTCH_W_TOP = notchW(NOTCH_HI);
+function leverY(n, G){
+  var t = (NOTCH_W_TOP - notchW(n)) / NOTCH_W_TOP;
+  return G.y + G.knobH / 2 + t * (G.h - G.knobH);
+}
+/* 级位吸附：±3 以内回到 0 位 */
+function snapNotch(n){ return (n > -4 && n < 4) ? 0 : n; }
+
+function notchFromY(ly, G){
+  var t = clamp((ly - (G.y + G.knobH / 2)) / (G.h - G.knobH), 0, 1);
+  var w = NOTCH_W_TOP * (1 - t);
+  var n;
+  if (w >= notchW(NOTCH_FINE))       n = NOTCH_FINE + (w - notchW(NOTCH_FINE));
+  else if (w >= notchW(-NOTCH_FINE)) n = -NOTCH_FINE + (w - notchW(-NOTCH_FINE)) / NOTCH_GAIN;
+  else                               n = NOTCH_LO + w;
+  n = Math.round(n);
+  if (n > -4 && n < 4) n = 0;       // ±3 以内自动吸附到 0 位
+  return clamp(n, NOTCH_LO, NOTCH_HI);
+}
+
+/* ---------------- 手柄几何 ---------------- */
+function leverGeom(){
+  var w = gH * 0.088;
+  var h = gH * 0.56;
+  return {
+    x: gW - gH * 0.255,
+    y: gH * 0.305,
+    w: w,
+    h: h,
+    knobH: Math.max(26, gH * 0.086)
+  };
+}
+
+/* ============================================================
+   物理更新
+   ============================================================ */
+function update(dt){
+  var n = game.notch;
+  var a = 0;
+  if (n > 0){
+    if (game.door !== 'closed'){
+      // 车门未关：牵引无效，禁止发车
+      a = 0;
+      var tn = performance.now();
+      if (tn - game.msgT > 1200) toast('列车门未关，无法发车', '#ff8a8a');
+    } else {
+      a = (n / 100) * 1.85;                   // 牵引：1..100 加速
+    }
+  }
+  else if (n < 0)   a = (n / 30) * 2.35;      // 制动：-1..-30 减速
+  else              a = 0;                    // 0：匀速惰行
+
+  game.v += a * dt;
+  if (game.v < 0) game.v = 0;
+  if (game.v > VMAX) game.v = VMAX;
+  game.dist += game.v * dt;
+
+  var remain = game.nextStop - game.dist;
+  var nearMark = Math.abs(remain) <= 7;
+
+  /* ---------- 车门：开 → 等 3.5s → 关 ---------- */
+  if (game.door === 'opening'){
+    game.doorP += dt / 3.5;
+    if (game.doorP >= 1){
+      game.doorP = 1; game.door = 'open'; game.dwell = 0; game.dwellReady = false;
+      toast('车门已打开 · 等 ' + game.dwellNeed + ' 秒后再关门', '#9fe8ff');
+    }
+  } else if (game.door === 'open'){
+    game.dwell += dt;
+    if (!game.dwellReady && game.dwell >= game.dwellNeed){
+      game.dwellReady = true;
+      if (!game.closeHinted){
+        game.closeHinted = true;
+        toast(game.dwellNeed + ' 秒到 · 可以关门了', '#ffce63');
+      }
+    }
+  } else if (game.door === 'closing'){
+    game.doorP -= dt / 3.5;
+    if (game.doorP <= 0){
+      game.doorP = 0; game.door = 'closed';
+      completeStop();
+    }
+  }
+
+  // 门没关就起步：强制关门，本站不计
+  if (game.v > 1.2 && game.door !== 'closed'){
+    game.door = 'closing';
+    game.doorP = Math.max(game.doorP, 0.32);
+    game.stoppedAt = false;
+    game.dwellReady = false;
+    toast('车门未关 · 本站不计入停靠', '#ff8a8a');
+  }
+
+  if (game.v > 0.6){ game.moving = true; game.stoppedAt = false; }
+
+  // 停稳后：站台与停车标保持原样，直到再次发车才切到下一站
+  if (game.holdStop && game.v > 1.5){
+    game.holdStop = false;
+    setNextStation(nextStationAfter(game.dist));
+  }
+
+  if (game.moving && game.v <= 0.6){
+    game.moving = false;
+    if (nearMark){
+      game.stoppedAt = true;
+      game.door = 'closed'; game.doorP = 0; game.dwell = 0; game.dwellReady = false;
+      toast('已对准停车标 · 请开门', '#59f0b6');
+    } else if (remain > 0){
+      game.stoppedAt = false;
+      toast('还没到停车标 · 差 ' + Math.round(remain) + ' m', '#ffce63');
+    } else {
+      game.stoppedAt = false;
+      toast('越过停车标 ' + Math.round(-remain) + ' m', '#ff8a8a');
+    }
+  }
+
+  if (!game.holdStop && remain < -60){
+    toast('越过停车标 · 本站未停靠', '#ff8a8a');
+    setNextStation(nextStationAfter(game.dist));
+    game.stoppedAt = false;
+    game.door = 'closed'; game.doorP = 0; game.dwell = 0; game.dwellReady = false;
+  }
+}
+
+/* 关门到位后结算本站 */
+function completeStop(){
+  var remain = game.nextStop - game.dist;
+  if (game.stoppedAt && Math.abs(remain) <= 7){
+    game.stations++;
+    game.dwellNeed = DOOR_WAIT;
+    game.holdStop = true;
+    game.stoppedAt = false;
+    game.dwellReady = false;
+    toast('第 ' + game.stations + ' 站 到站完成 · 可以发车', '#59f0b6');
+  } else {
+    game.stoppedAt = false;
+    toast('本站未完成 · 位置不对', '#ff8a8a');
+  }
+}
+
+function doOpenDoor(){
+  if (game.door === 'opening' || game.door === 'open') return;
+  if (game.holdStop){ toast('本站已完成 · 直接发车', '#ffce63'); return; }
+  if (game.v > 0.15){ toast('车未停稳 · 不能开门', '#ff8a8a'); return; }
+  if (Math.abs(game.nextStop - game.dist) > 7){ toast('未对准停车标 · 不能开门', '#ff8a8a'); return; }
+  game.door = 'opening';
+  game.doorP = 0;
+  game.dwell = 0;
+  game.dwellReady = false;
+  game.stoppedAt = true;
+  toast('开门中…', '#9fe8ff');
+}
+
+function doCloseDoor(){
+  if (game.door !== 'open'){ toast('车门还没打开', '#ffce63'); return; }
+  if (game.dwell < game.dwellNeed){ toast('还要等 ' + (game.dwellNeed - game.dwell).toFixed(1) + ' 秒才能关门', '#ffce63'); return; }
+  game.door = 'closing';
+  game.doorP = 1;
+  toast('关门中…', '#9fe8ff');
+}
+
+/* ============================================================
+   世界绘制
+   ============================================================ */
+function drawBands(){
+  var RS = 2.2;
+  var baseK = Math.floor(game.dist / RS);
+  var zs = [], k, z;
+  for (k = 0; k < 40; k++){
+    z = (baseK + k) * RS - game.dist;
+    if (z > 1.05) zs.push(z);
+    if (z > 80) break;
+  }
+  if (zs.length && zs[0] > 1.35) zs.unshift(1.15);
+
+  var i, j, p, f, col, lw;
+  for (i = zs.length - 2; i >= 0; i--){
+    var zN = zs[i], zF = zs[i + 1];
+    var pA = profAt(game.dist + zN);     // 近端环断面
+    var pB = profAt(game.dist + zF);     // 远端环断面
+    f = fog(zN);
+    /* 明暗按世界里程做连续变化（而非按序号奇偶跳变），彻底消除低速时的明暗闪烁 */
+    var sh2 = 1 + 0.06 * Math.cos((game.dist + zN) * Math.PI / RS);
+    col = mix([Math.min(255, WALL_N[0] * sh2), Math.min(255, WALL_N[1] * sh2), Math.min(255, WALL_N[2] * sh2)], WALL_F, f);
+
+    p = P(pA[0][0], pA[0][1], zN);
+    ctx.beginPath();
+    ctx.moveTo(p[0], p[1]);
+    for (j = 1; j < PN; j++){
+      p = P(pA[j][0], pA[j][1], zN);
+      ctx.lineTo(p[0], p[1]);
+    }
+    for (j = PN - 1; j >= 0; j--){
+      p = P(pB[j][0], pB[j][1], zF);
+      ctx.lineTo(p[0], p[1]);
+    }
+    ctx.closePath();
+    ctx.fillStyle = col;
+    ctx.fill();
+
+    // 环肋（管片接缝）；站台段的凹槽轮廓弱化处理，避免视觉杂乱
+    var isSta = (pA === PROF_S);
+    lw = clamp(0.10 * FOCAL / zN, 1, 7);
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = mix([118, 132, 150], [10, 12, 16], f);
+
+    if (isSta){
+      // 拱部与左侧边台：正常亮度
+      p = P(pA[0][0], pA[0][1], zN);
+      ctx.beginPath();
+      ctx.moveTo(p[0], p[1]);
+      for (j = 1; j <= 12; j++){
+        p = P(pA[j][0], pA[j][1], zN);
+        ctx.lineTo(p[0], p[1]);
+      }
+      ctx.stroke();
+
+      // 右侧站台凹槽：弱化
+      ctx.globalAlpha = 0.42;
+      ctx.lineWidth = Math.max(1, lw * 0.7);
+      p = P(pA[12][0], pA[12][1], zN);
+      ctx.beginPath();
+      ctx.moveTo(p[0], p[1]);
+      for (j = 13; j < PN; j++){
+        p = P(pA[j][0], pA[j][1], zN);
+        ctx.lineTo(p[0], p[1]);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else {
+      p = P(pA[0][0], pA[0][1], zN);
+      ctx.beginPath();
+      ctx.moveTo(p[0], p[1]);
+      for (j = 1; j < PN; j++){
+        p = P(pA[j][0], pA[j][1], zN);
+        ctx.lineTo(p[0], p[1]);
+      }
+      ctx.stroke();
+    }
+  }
+}
+
+function drawWallLines(){
+  var zs = [], z = 1.18;
+  while (z < 82){ zs.push(z); z *= 1.075; }
+  var i, p, w, pen, inZone, l;
+
+  var LINE_R = [ { x:3.21, y:0.55 }, { x:3.03, y:2.40 }, { x:2.74, y:3.15 } ];
+  var LINE_L = [ { x:-3.03, y:2.40 }, { x:-2.74, y:3.15 } ];
+
+  function strokeLine(x, y, skipZone){
+    ctx.beginPath();
+    pen = false;
+    for (i = 0; i < zs.length; i++){
+      w = game.dist + zs[i];
+      inZone = (w >= stS && w <= stE);
+      if (skipZone && inZone){ pen = false; continue; }
+      p = P(x, y, zs[i]);
+      if (!pen){ ctx.moveTo(p[0], p[1]); pen = true; }
+      else ctx.lineTo(p[0], p[1]);
+    }
+    ctx.strokeStyle = 'rgba(155,180,205,0.10)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  for (l = 0; l < LINE_R.length; l++) strokeLine(LINE_R[l].x, LINE_R[l].y, false);
+  for (l = 0; l < LINE_L.length; l++) strokeLine(LINE_L[l].x, LINE_L[l].y, true);
+}
+
+function drawFloor(){
+  var zl = [1.12, 1.4, 1.8, 2.4, 3.2, 4.3, 5.8, 7.8, 10.5, 14, 19, 26, 36, 50, 68, 84];
+  var i, p, leftTop = null;
+  ctx.beginPath();
+  for (i = 0; i < zl.length; i++){
+    p = P(-2.70, 0.01, zl[i]);
+    if (i === 0){ leftTop = p; ctx.moveTo(p[0], p[1]); }
+    else ctx.lineTo(p[0], p[1]);
+  }
+  for (i = zl.length - 1; i >= 0; i--){
+    p = P(3.2, 0.01, zl[i]);
+    ctx.lineTo(p[0], p[1]);
+  }
+  ctx.closePath();
+  var g = ctx.createLinearGradient(0, gH, 0, cyS - gH * 0.05);
+  g.addColorStop(0, '#2b313a');
+  g.addColorStop(0.55, '#151a20');
+  g.addColorStop(1, '#080a0e');
+  ctx.fillStyle = g;
+  ctx.fill();
+}
+
+/* 应急人行边台（左侧墙面凸出的小平台，站台段被站台取代） */
+function drawWalkway(){
+  var zs = [], z = 1.2;
+  while (z < 64){ zs.push(z); z *= 1.09; }
+  var i, j, p, z1, z2, w1, w2, inZoneA, inZoneB;
+
+  function zoneAt(z){ var w = game.dist + z; return (w >= stS && w <= stE); }
+
+  ctx.globalCompositeOperation = 'lighter';
+
+  // 台面受光
+  for (i = 0; i < zs.length - 1; i++){
+    z1 = zs[i]; z2 = zs[i + 1];
+    if (zoneAt(z1) || zoneAt(z2)) continue;
+    var a = P(-2.80, 0.604, z1), b = P(-3.24, 0.604, z1);
+    var c = P(-3.24, 0.604, z2), d = P(-2.80, 0.604, z2);
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+    ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(150,170,190,' + (0.14 * (1 - fog(z1) * 0.7)) + ')';
+    ctx.fill();
+  }
+
+  // 边台前缘亮线
+  ctx.beginPath();
+  var pen = false;
+  for (i = 0; i < zs.length; i++){
+    if (zoneAt(zs[i])){ pen = false; continue; }
+    p = P(-2.80, 0.60, zs[i]);
+    if (!pen){ ctx.moveTo(p[0], p[1]); pen = true; }
+    else ctx.lineTo(p[0], p[1]);
+  }
+  ctx.strokeStyle = 'rgba(195,215,235,0.30)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function drawTies(){
+  var TS = 0.72, baseK = Math.floor(game.dist / TS), k, z, zs = [];
+  for (k = 0; k < 90; k++){
+    z = (baseK + k) * TS - game.dist;
+    if (z > 1.12 && z < 52) zs.push(z);
+  }
+  zs.sort(function(a, b){ return b - a; });
+  var i, a1, a2, b1, b2, f;
+  for (i = 0; i < zs.length; i++){
+    z = zs[i];
+    f = fog(z);
+    a1 = P(-1.15, 0.03, z);
+    a2 = P( 1.15, 0.03, z);
+    b1 = P( 1.15, 0.03, z + 0.16);
+    b2 = P(-1.15, 0.03, z + 0.16);
+    ctx.beginPath();
+    ctx.moveTo(a1[0], a1[1]);
+    ctx.lineTo(a2[0], a2[1]);
+    ctx.lineTo(b1[0], b1[1]);
+    ctx.lineTo(b2[0], b2[1]);
+    ctx.closePath();
+    ctx.fillStyle = mix(TIE_N, TIE_F, f);
+    ctx.fill();
+  }
+}
+
+function drawRails(){
+  var zs = [], z = 1.12, k;
+  while (z < 86){ zs.push(z); z *= 1.062; }
+  var side, i, f, zA, zB, a1, a2, b1, b2, railW = 0.038;
+  for (side = -1; side <= 1; side += 2){
+    var cxs = 0.7175 * side;
+    for (i = 0; i < zs.length - 1; i++){
+      zA = zs[i]; zB = zs[i + 1];
+      f = fog(zA);
+      a1 = P(cxs - railW, 0.14, zA);
+      a2 = P(cxs + railW, 0.14, zA);
+      b1 = P(cxs + railW, 0.14, zB);
+      b2 = P(cxs - railW, 0.14, zB);
+      ctx.beginPath();
+      ctx.moveTo(a1[0], a1[1]);
+      ctx.lineTo(a2[0], a2[1]);
+      ctx.lineTo(b1[0], b1[1]);
+      ctx.lineTo(b2[0], b2[1]);
+      ctx.closePath();
+      ctx.fillStyle = mix(RAIL_N, RAIL_F, f);
+      ctx.fill();
+    }
+  }
+}
+
+/* 隧道照明：贴在左侧应急长廊上方的侧墙上，横向长方形灯箱 0.60m × 0.20m（3:1） */
+var LAMP_X = -3.243, LAMP_CY = 1.74;   // 灯面中心（左墙、长廊上方）
+function wallLampQuad(x, y0, y1, zc, hz){
+  // 竖直墙面上的矩形：x 固定，高度 y0~y1，隧道方向 ±hz
+  var a1 = P(x, y1, zc - hz), a2 = P(x, y1, zc + hz),
+      a3 = P(x, y0, zc + hz), a4 = P(x, y0, zc - hz);
+  if (!isFinite(a1[0]) || !isFinite(a2[0])) return;
+  ctx.beginPath();
+  ctx.moveTo(a1[0], a1[1]); ctx.lineTo(a2[0], a2[1]);
+  ctx.lineTo(a3[0], a3[1]); ctx.lineTo(a4[0], a4[1]);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawLamps(){
+  var LS = 6.0, baseK = Math.floor(game.dist / LS), k, z, zs = [];
+  for (k = 0; k < 20; k++){
+    z = (baseK + k) * LS + 3 - game.dist;
+    if (z > 1.8 && z < 78) zs.push(z);
+  }
+  zs.sort(function(a, b){ return b - a; });
+  ctx.globalCompositeOperation = 'lighter';
+  var i, p, r, fade, nearFade;
+  for (i = 0; i < zs.length; i++){
+    z = zs[i];
+    fade = 1 - fog(z) * 0.85;
+    /* 灯即将掠过头顶时淡出，避免近距离光斑突然消失造成的闪烁 */
+    nearFade = clamp((z - 1.7) / 3.6, 0, 1);
+    fade *= nearFade;
+    /* 侧墙上横着的长方形灯箱：长 0.80m × 高 0.20m（原长的 4/3） */
+    p = P(LAMP_X, LAMP_CY, z);
+    r = 1.05 * FOCAL / z;
+    // 柔和光晕（叠加混合）
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.26 * fade;
+    ctx.drawImage(glowSprite, p[0] - r * 1.38, p[1] - r * 0.62, r * 2.76, r * 1.24);
+    // 灯箱在下方长廊台面上的光斑
+    if (z < 34){
+      var fp2 = P(-3.02, 0.605, z);
+      var fr2 = 0.90 * FOCAL / z;
+      ctx.globalAlpha = 0.13 * fade;
+      ctx.drawImage(glowSprite, fp2[0] - fr2, fp2[1] - fr2 * 0.5, fr2 * 2, fr2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // 灯箱外壳（深色，略大一圈）
+    ctx.globalAlpha = 0.85 * fade;
+    ctx.fillStyle = 'rgba(24,30,38,1)';
+    wallLampQuad(LAMP_X, LAMP_CY - 0.115, LAMP_CY + 0.115, z, 0.435);
+    // 发光面（暖白，不再叠加到死白）
+    ctx.globalAlpha = 0.97 * fade;
+    ctx.fillStyle = 'rgb(255,255,255)';
+    wallLampQuad(LAMP_X, LAMP_CY - 0.10, LAMP_CY + 0.10, z, 0.40);
+    // 中间亮芯
+    ctx.globalAlpha = 0.92 * fade;
+    ctx.fillStyle = 'rgb(255,255,255)';
+    wallLampQuad(LAMP_X, LAMP_CY - 0.05, LAMP_CY + 0.05, z, 0.22);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function drawStation(){
+  var z = game.nextStop - game.dist + STOP_BACK;   // 端墙 / 停牌 / 红绿灯
+  var mz = z - STOP_BACK;                          // 地面停车标
+  if (z < 1.0 || z > 245) return;
+  var f = fog(z);
+  var nearA = clamp((z - 2.0) / 5, 0, 1);          // 贴近时淡出，避免大色块
+
+  /* 站台末端先用隧道壁封口（凹口以上不该露出背景），再叠白色瓷砖端墙 */
+  if (nearA > 0.02){
+    var capPts = [[2.45, 3.55], [3.25, 3.35], [5.60, 2.95], [5.60, 0.95],
+                  [2.80, 0.95], [2.80, 0.00], [3.25, 0.00], [3.25, 0.80],
+                  [3.18, 1.90], [2.95, 2.85]];
+    var cc = mix([52, 60, 72], [8, 10, 14], f);
+    ctx.globalAlpha = nearA;
+    ctx.beginPath();
+    var cp = P(capPts[0][0], capPts[0][1], z);
+    ctx.moveTo(cp[0], cp[1]);
+    for (var ci = 1; ci < capPts.length; ci++){
+      cp = P(capPts[ci][0], capPts[ci][1], z);
+      ctx.lineTo(cp[0], cp[1]);
+    }
+    ctx.closePath();
+    ctx.fillStyle = cc;
+    ctx.fill();
+    ctx.strokeStyle = mix([74, 84, 98], [12, 14, 18], f);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    var sh = 1 - f * 0.95;
+    var q1 = P(2.80, 0.952, z), q2 = P(5.60, 0.952, z),
+        q3 = P(5.60, 3.06, z),  q4 = P(2.80, 3.10, z);
+    ctx.globalAlpha = nearA;
+    ctx.beginPath();
+    ctx.moveTo(q1[0], q1[1]); ctx.lineTo(q2[0], q2[1]);
+    ctx.lineTo(q3[0], q3[1]); ctx.lineTo(q4[0], q4[1]);
+    ctx.closePath();
+    ctx.fillStyle = 'rgb(' + Math.round(232 * sh) + ',' + Math.round(234 * sh) + ',' + Math.round(236 * sh) + ')';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(146,156,168,' + (0.42 * nearA * (1 - f * 0.7)) + ')';
+    ctx.lineWidth = 1;
+    for (var tz = 3.5; tz <= 5.55; tz += 0.7){
+      var r1 = P(tz, 0.96, z), r2 = P(tz, 3.40, z);
+      ctx.beginPath(); ctx.moveTo(r1[0], r1[1]); ctx.lineTo(r2[0], r2[1]); ctx.stroke();
+    }
+    var h1 = P(2.81, 1.60, z), h2 = P(5.59, 1.60, z);
+    ctx.beginPath(); ctx.moveTo(h1[0], h1[1]); ctx.lineTo(h2[0], h2[1]); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  /* 停车标（地面白线，位于端墙后方 5m） */
+  if (mz > 0.8 && mz < 90){
+    var c1 = P(-1.45, 0.05, mz), c2 = P(1.45, 0.05, mz);
+    var c3 = P(1.45, 0.05, mz + 0.55), c4 = P(-1.45, 0.05, mz + 0.55);
+    ctx.beginPath();
+    ctx.moveTo(c1[0], c1[1]); ctx.lineTo(c2[0], c2[1]);
+    ctx.lineTo(c3[0], c3[1]); ctx.lineTo(c4[0], c4[1]);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,214,110,' + (0.85 - fog(mz) * 0.6) + ')';
+    ctx.fill();
+  }
+
+  /* 停车标牌：红底白字「停」，从站台端墙伸到轨道上方 */
+  if (z < 155){
+    var sA = 1.60, sB = 2.85, sT = 2.93, sBm = 2.25;
+    var m1 = P(sA, sT, z), m2 = P(sB, sT, z), m3 = P(sB, sBm, z), m4 = P(sA, sBm, z);
+    if (isFinite(m1[0]) && isFinite(m3[0])){
+      var sal = (1 - f * 0.78) * clamp((z - 1.5) / 4, 0, 1);
+      ctx.globalAlpha = sal;
+      ctx.beginPath();
+      ctx.moveTo(m1[0], m1[1]); ctx.lineTo(m2[0], m2[1]);
+      ctx.lineTo(m3[0], m3[1]); ctx.lineTo(m4[0], m4[1]);
+      ctx.closePath();
+      ctx.fillStyle = '#c0272d';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = Math.max(1.2, 0.035 * FOCAL / z);
+      ctx.stroke();
+
+      var bwPx = Math.abs(m2[0] - m1[0]), bhPx = Math.abs(m4[1] - m1[1]);
+      var fs = Math.min(bwPx, bhPx) * 0.80;
+      if (fs > 3.5){
+        ctx.font = '800 ' + fs.toFixed(1) + 'px ' + FONT_STACK;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('停', (m1[0] + m3[0]) / 2, (m1[1] + m3[1]) / 2);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+      }
+      ctx.globalAlpha = 1;
+
+      /* 红绿灯：装在「停」牌正下方；进站亮红，开关门完成（发车）亮绿 */
+      var lx = 2.26, isGreen = game.holdStop;
+      var lq1 = P(2.06, 2.26, z), lq2 = P(2.46, 2.26, z),
+          lq3 = P(2.46, 1.50, z), lq4 = P(2.06, 1.50, z);
+      ctx.globalAlpha = sal;
+      ctx.beginPath();
+      ctx.moveTo(lq1[0], lq1[1]); ctx.lineTo(lq2[0], lq2[1]);
+      ctx.lineTo(lq3[0], lq3[1]); ctx.lineTo(lq4[0], lq4[1]);
+      ctx.closePath();
+      ctx.fillStyle = '#151a20';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(150,175,200,0.34)';
+      ctx.lineWidth = Math.max(1, 0.03 * FOCAL / z);
+      ctx.stroke();
+
+      var lamps = [[2.02, [255, 66, 66], !isGreen], [1.74, [60, 235, 150], isGreen]];
+      for (var li = 0; li < 2; li++){
+        var lp = P(lx, lamps[li][0], z);
+        var lr = Math.max(1.6, 0.145 * FOCAL / z);
+        var lc = lamps[li][1];
+        if (lamps[li][2]){
+          // 亮灯：外圈光晕 + 实心灯珠
+          var lg = ctx.createRadialGradient(lp[0], lp[1], 0, lp[0], lp[1], lr * 3.2);
+          lg.addColorStop(0, 'rgba(' + lc[0] + ',' + lc[1] + ',' + lc[2] + ',0.95)');
+          lg.addColorStop(0.45, 'rgba(' + lc[0] + ',' + lc[1] + ',' + lc[2] + ',0.30)');
+          lg.addColorStop(1, 'rgba(' + lc[0] + ',' + lc[1] + ',' + lc[2] + ',0)');
+          ctx.globalAlpha = sal;
+          ctx.fillStyle = lg;
+          ctx.beginPath(); ctx.arc(lp[0], lp[1], lr * 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgb(' + lc[0] + ',' + lc[1] + ',' + lc[2] + ')';
+          ctx.beginPath(); ctx.arc(lp[0], lp[1], lr, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.beginPath(); ctx.arc(lp[0] - lr * 0.28, lp[1] - lr * 0.28, lr * 0.34, 0, Math.PI * 2); ctx.fill();
+        } else {
+          // 熄灯：暗色灯珠
+          ctx.globalAlpha = sal;
+          ctx.fillStyle = 'rgba(' + Math.round(lc[0] * 0.16) + ',' + Math.round(lc[1] * 0.16) + ',' + Math.round(lc[2] * 0.16) + ',1)';
+          ctx.beginPath(); ctx.arc(lp[0], lp[1], lr, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /* 站牌（左墙，绿色） */
+  if (z > 6 && nearA > 0.02){
+    var t1 = P(-3.00, 2.95, z), b1 = P(-3.00, 1.85, z);
+    var t2 = P(-3.00, 2.95, z + 0.9), b2 = P(-3.00, 1.85, z + 0.9);
+
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.55 * (1 - f) * nearA;
+    var gp = P(-3.0, 2.4, z);
+    var gr = 1.9 * FOCAL / z;
+    ctx.drawImage(glowCool, gp[0] - gr, gp[1] - gr, gr * 2, gr * 2);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+
+    ctx.beginPath();
+    ctx.moveTo(t1[0], t1[1]); ctx.lineTo(t2[0], t2[1]);
+    ctx.lineTo(b2[0], b2[1]); ctx.lineTo(b1[0], b1[1]);
+    ctx.closePath();
+    ctx.globalAlpha = nearA;
+    ctx.fillStyle = mix([70, 235, 160], [10, 30, 22], f * 0.7);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* 站台：白色瓷砖地面 + 白色墙漆 + 一排顶灯（右侧内凹区） */
+function quadZ(x1, y1, x2, y2, za, zb, col, shade){
+  var p1 = P(x1, y1, za), p2 = P(x2, y2, za), p3 = P(x2, y2, zb), p4 = P(x1, y1, zb);
+  if (!isFinite(p1[0]) || !isFinite(p3[0])) return;
+  ctx.beginPath();
+  ctx.moveTo(p1[0], p1[1]);
+  ctx.lineTo(p2[0], p2[1]);
+  ctx.lineTo(p3[0], p3[1]);
+  ctx.lineTo(p4[0], p4[1]);
+  ctx.closePath();
+  ctx.fillStyle = 'rgb(' + Math.round(col[0] * shade) + ',' +
+                             Math.round(col[1] * shade) + ',' +
+                             Math.round(col[2] * shade) + ')';
+  ctx.fill();
+}
+
+/* 隧道顶部两根接触网电线（集电弓取电的导线） */
+function drawWires(){
+  var zs = [0.85, 1.25, 1.8, 2.6, 3.7, 5.2, 7.4, 10.5, 15, 21, 30, 42, 58, 78];
+  var xs = [-0.155, 0.155], ww = [0.014, 0.014], i, j, a, b;
+  for (j = 0; j < 2; j++){
+    for (i = 0; i < zs.length - 1; i++){
+      a = P(xs[j], 3.60, zs[i]);
+      b = P(xs[j], 3.60, zs[i + 1]);
+      if (!isFinite(a[0]) || !isFinite(b[0])) continue;
+      var fw = fog(Math.max(0.4, zs[i]));
+      var al = 0.86 * (1 - fw * 0.72);
+      if (al <= 0.02) continue;
+      var zc = (zs[i] + zs[i + 1]) * 0.5;
+      var lw = Math.max(0.85, ww[j] * FOCAL / zc);
+      // 冷白导线 + 微弱光晕
+      ctx.strokeStyle = 'rgba(90,100,112,' + (al * 0.30) + ')';   // 极淡包边，保证黑线在暗隧道里看得见
+      ctx.lineWidth = lw * 3.2;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.strokeStyle = 'rgba(16,18,22,' + al + ')';             // 黑色接触网线
+      ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+  }
+}
+
+function withRange(s0, e0, fn){
+  var os = stS, oe = stE;
+  stS = s0; stE = e0;
+  try { fn(); } finally { stS = os; stE = oe; }
+}
+
+/* 站台中部通往后方的门洞：洞里能看到向上的楼梯 */
+function quad4p(a, b, c, d, col, alpha){
+  if (!isFinite(a[0]) || !isFinite(b[0]) || !isFinite(c[0]) || !isFinite(d[0])) return;
+  ctx.beginPath();
+  ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+  ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
+  ctx.closePath();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = col;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function drawPlatform(){
+  var zA = Math.max(stS + PLAT_IN, game.dist + 0.18) - game.dist;
+  var zB = Math.min(stE, game.dist + 92) - game.dist;
+  if (zB <= zA) return;
+
+  var FLOOR = [222, 224, 226];   // 白色地砖
+  var WALL  = [236, 238, 240];   // 白色墙漆
+  var EDGE  = [206, 209, 212];   // 站台边缘立面
+  var CEIL  = [212, 216, 220];   // 站台顶棚
+  var YEL   = [226, 184, 62];    // 盲道/安全线
+
+  /* 面片按“世界里程”切分：明暗随里程固定，列车前进时不会出现跟着车走的亮暗带 */
+  var step = 2.2;
+  var wSeg0 = Math.floor((game.dist + zA) / step) * step;
+  for (var zi2 = 0; ; zi2++){
+    var wSeg = wSeg0 + zi2 * step;
+    var z = Math.max(wSeg - game.dist, zA);
+    var z2 = Math.min(wSeg + step - game.dist, zB);
+    if (z >= zB) break;
+    if (z2 <= z) break;
+    var f = fog((z + z2) * 0.5);
+    var sh = 1 - f * 0.95;
+    quadZ(2.795, 0.00, 2.795, 0.950, z, z2, EDGE, sh * 0.9);   // 边缘立面
+    quadZ(2.80, 0.952, 5.60, 0.952, z, z2, FLOOR, sh);          // 台面
+    quadZ(5.598, 0.952, 5.598, OVST ? 1.62 : 2.93, z, z2, WALL, sh);   // 后墙（露天为矮墙）
+    if (!OVST) quadZ(3.25, 3.35, 5.598, 2.95, z, z2, CEIL, sh * 0.94);   // 站台顶棚（地下才有）
+    quadZ(2.86, 0.958, 3.24, 0.958, z, z2, YEL, sh);             // 安全线
+  }
+
+  /* 瓷砖缝与墙缝：全部按世界里程取样，逐段按距离淡出
+     —— 不能整条一次画完，否则接缝会跟着镜头一起“飘” */
+  ctx.lineWidth = 1;
+  var seMax = Math.min(zB, 36);
+  var zA0 = Math.max(zA, 1.2);
+  if (seMax > zA0 + 0.3){
+    // 地砖纵向缝（x 固定，沿 z 按世界里程分段，段内的淡出不会随镜头漂移）
+    var SEG = 1.5;
+    var wSegS = Math.ceil((game.dist + zA0) / SEG) * SEG;
+    for (var sx = 2.80; sx <= 5.61; sx += 0.70){
+      for (var wv2 = wSegS; wv2 < game.dist + seMax; wv2 += SEG){
+        var z1 = Math.max(wv2 - game.dist, zA0);
+        var z2x = Math.min(wv2 + SEG - game.dist, seMax);
+        if (z2x <= z1) continue;
+        var pa = P(sx, 0.955, z1), pb = P(sx, 0.955, z2x);
+        ctx.globalAlpha = 0.36 * (1 - fog((z1 + z2x) * 0.5));
+        ctx.strokeStyle = '#7e8c9c';
+        ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
+      }
+    }
+
+    // 地砖横向缝（世界里程固定，只有投影间距够大时才画，避免摩尔纹）
+    var w0 = Math.ceil((game.dist + zA0) / 0.70) * 0.70;
+    for (var w = w0; w <= game.dist + seMax; w += 0.70){
+      var zz = w - game.dist;
+      if (zz < 1.2) continue;
+      var gapPx = 0.70 * FOCAL / (zz * zz) * (CAMY - 0.95);
+      if (gapPx < 1.1) continue;                    // 太密就不画，避免摩尔纹
+      var c1 = P(2.80, 0.955, zz), c2 = P(5.60, 0.955, zz);
+      ctx.globalAlpha = 0.34 * (1 - fog(zz)) * clamp((gapPx - 1.1) / 1.6, 0, 1);
+      ctx.strokeStyle = '#7e8c9c';
+      ctx.beginPath(); ctx.moveTo(c1[0], c1[1]); ctx.lineTo(c2[0], c2[1]); ctx.stroke();
+    }
+
+    // 白墙漆的竖向分缝（世界里程固定）
+    var wv0 = Math.ceil((game.dist + zA0) / 1.4) * 1.4;
+    for (var wv = wv0; wv <= game.dist + seMax; wv += 1.4){
+      var vz = wv - game.dist;
+      if (vz < 1.2) continue;
+      var e1 = P(5.594, 0.96, vz), e2 = P(5.594, 2.92, vz);
+      ctx.globalAlpha = 0.26 * (1 - fog(vz));
+      ctx.strokeStyle = '#8e9aa8';
+      ctx.beginPath(); ctx.moveTo(e1[0], e1[1]); ctx.lineTo(e2[0], e2[1]); ctx.stroke();
+    }
+
+    // 墙面腰线（1.55m 高，按世界里程分段）
+    var wSegD = Math.ceil((game.dist + zA0) / 2.0) * 2.0;
+    for (var wd = wSegD; wd < game.dist + seMax; wd += 2.0){
+      var zc = Math.max(wd - game.dist, zA0);
+      var zd = Math.min(wd + 2.0 - game.dist, seMax);
+      if (zd <= zc) continue;
+      var d1 = P(5.594, 1.55, zc), d2 = P(5.594, 1.55, zd);
+      ctx.globalAlpha = 0.22 * (1 - fog((zc + zd) * 0.5));
+      ctx.strokeStyle = '#8e9aa8';
+      ctx.beginPath(); ctx.moveTo(d1[0], d1[1]); ctx.lineTo(d2[0], d2[1]); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* 一排顶灯：按固定里程等间距排布（6m 一盏），与隧道顶灯交错，观感均匀 */
+  if (OVST) return;
+  var LAMP_STEP = 6.0, LAMP_X = 5.10, LAMP_Y = 3.10;
+  ctx.globalCompositeOperation = 'lighter';
+  var firstW = Math.ceil((game.dist + zA) / LAMP_STEP) * LAMP_STEP;
+  var lastW = Math.min(stE, game.dist + zB);
+  for (var w2 = firstW; w2 <= lastW + 0.01; w2 += LAMP_STEP){
+    var z3 = w2 - game.dist;
+    if (z3 < 1.3) continue;
+    var f2 = fog(z3);
+    var nearFade = clamp((z3 - 1.2) / 3.0, 0, 1);
+    var pp = P(LAMP_X, LAMP_Y, z3);
+    var r = 0.88 * FOCAL / z3;
+
+    // 灯座（吊在顶棚下的一小段灯管）
+    var lw3 = Math.max(2, 0.34 * FOCAL / z3), lh3 = Math.max(1.5, 0.10 * FOCAL / z3);
+    ctx.globalAlpha = 0.85 * (1 - f2 * 0.8) * nearFade;
+    ctx.fillStyle = 'rgba(255,246,226,1)';
+    ctx.beginPath();
+    ctx.ellipse(pp[0], pp[1], lw3, lh3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 光晕
+    ctx.globalAlpha = 0.40 * (1 - f2 * 0.78) * nearFade;
+    ctx.drawImage(glowSprite, pp[0] - r, pp[1] - r, r * 2, r * 2);
+
+    // 地面光斑，让灯距看起来一致
+    if (z3 < 40){
+      var fp = P(LAMP_X - 0.30, 0.958, z3);
+      var fr = 1.05 * FOCAL / z3;
+      ctx.globalAlpha = 0.13 * (1 - f2 * 0.7) * nearFade;
+      ctx.drawImage(glowSprite, fp[0] - fr, fp[1] - fr * 0.5, fr * 2, fr);
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
+}
+/* 站台屏蔽门：沿站台边缘一排钢框玻璃门，与车门同步滑开 */
+function drawScreenDoors(){
+  var PW = 2.6, GY1 = 0.99, PX = 2.79;
+  var GY2 = OVST ? 1.70 : 2.40, RY1 = GY2, RY2 = GY2 + 0.14;
+  var TOPW = OVST ? 1.84 : 3.42;
+  var zA = Math.max(stS + PLAT_IN, game.dist + 0.18) - game.dist;
+  var zB = Math.min(stE, game.dist + 62) - game.dist;
+  if (zB <= zA + 0.1) return;
+
+  var wS = Math.floor((game.dist + zA) / PW) * PW;
+  var off = game.doorP * PW * 0.245;     // 单扇滑开行程（约藏进固定扇）
+
+  function plane(x, y1, y2, za, zb, fill, alpha, stroke){
+    if (zb <= za + 0.02) return;
+    var p1 = P(x, y2, za), p2 = P(x, y2, zb), p3 = P(x, y1, zb), p4 = P(x, y1, za);
+    if (!isFinite(p1[0]) || !isFinite(p2[0])) return;
+    ctx.beginPath();
+    ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]);
+    ctx.lineTo(p3[0], p3[1]); ctx.lineTo(p4[0], p4[1]);
+    ctx.closePath();
+    if (alpha > 0){
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    if (stroke){
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  for (var w = wS; w < game.dist + zB; w += PW){
+    var z1 = Math.max(w - game.dist, zA);
+    var z2 = Math.min(w + PW - game.dist, zB);
+    if (z2 <= z1 + 0.05) continue;
+    var zc = (z1 + z2) / 2;
+    var f = fog(zc);
+    var near = clamp((z1 - 0.9) / 1.4, 0, 1);         // 掠过头顶时淡出
+    var al = near * (1 - f * 0.85);
+
+    // 靠近停车标的两跨不设屏蔽门：整段换成白色瓷砖墙
+    if (w >= stE - 2 * PW - 0.02){
+      var tw = mix([233, 235, 237], WALL_F, f);
+      plane(PX, GY1 - 0.06, TOPW, z1, z2, tw, al, null);
+      // 砖缝（按世界里程锚定，不随车飘）
+      var grout = 'rgba(176,182,190,' + (0.55 * al) + ')';
+      for (var gy = 1.62; gy < TOPW - 0.02; gy += 0.74){
+        plane(PX, gy, gy + 0.022, z1, z2, grout, al * 0.85, null);
+      }
+      for (var gwz = Math.ceil((game.dist + z1) / 0.70) * 0.70;
+           gwz < game.dist + z2; gwz += 0.70){
+        var zz = gwz - game.dist;      /* 世界里程 → 局部 */
+        var za2 = Math.max(zz, z1), zb2 = Math.min(zz + 0.02, z2);
+        if (zb2 > za2) plane(PX, GY1 - 0.06, 3.42, za2, zb2, grout, al * 0.8, null);
+      }
+      continue;
+    }
+
+    // 顶梁（黑色钢框）
+    plane(PX, RY1, RY2, z1, z2, '#0a0c10', al, 'rgba(120,138,158,0.22)');
+    // 立柱
+    plane(PX, GY1 - 0.03, RY2, z1, z1 + 0.09, '#0a0c10', al, null);
+
+    // 门头上方的白色瓷砖封板：一直封到站台顶棚，填满缝隙
+    if (!OVST){
+      var tc = mix([230, 232, 234], WALL_F, f);
+      plane(PX, RY2, 3.42, z1, z2, tc, al * 1.0, 'rgba(150,168,186,0.20)');
+    }
+    // 顶梁上方的小黄灯（长方形）：开门点亮、关门熄灭
+    var midL = (z1 + z2) / 2;
+    var lit = (!OVST) && (game.door === 'opening' || game.door === 'open');
+    var ia = near;                                  // 近处完全不透明，挡住背后站台顶灯
+    if (lit){
+      var lg = P(PX, 2.635, midL);
+      if (isFinite(lg[0])){
+        var lgr = clamp(0.145 * FOCAL / midL, 3, 34);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.42 * ia;
+        ctx.drawImage(glowSprite, lg[0] - lgr * 1.5, lg[1] - lgr * 0.85, lgr * 3, lgr * 1.7);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+    if (!OVST){
+      plane(PX, 2.552, 2.718, midL - 0.265, midL + 0.265, mix([40, 45, 52], WALL_F, f * 0.9), ia, null);
+      plane(PX, 2.585, 2.685, midL - 0.205, midL + 0.205,
+            lit ? mix([255, 224, 76], WALL_F, f * 0.8) : mix([92, 84, 50], WALL_F, f * 0.9), ia, null);
+      if (lit){
+        plane(PX, 2.612, 2.658, midL - 0.135, midL + 0.135, mix([255, 252, 216], WALL_F, f * 0.8), ia, null);
+      }
+    }
+
+    if (!OVST && al > 0.10){
+      plane(PX, 2.98, 3.03, z1, z2, 'rgba(150,164,178,' + (0.30 * al) + ')', al, null);   // 横砖缝
+      var tq = (z2 - z1) / 2;
+      plane(PX, RY2, 3.42, z1 + tq - 0.02, z1 + tq + 0.02, 'rgba(150,164,178,' + (0.26 * al) + ')', al, null); // 竖砖缝
+    }
+
+    // 每节 = 两端固定玻扇 + 中间一道对开活动门（黑框 + 透明玻璃）
+    var DW = PW * 0.50, FW = (PW - DW) / 2;
+    var GLASS = 'rgba(188,214,236,0.045)', CB = '#0a0c10', BARP = 0.075;
+    function leaf(za, zb, a2, moving){
+      if (zb <= za + 0.03) return;
+      if (moving){
+        // 活动扇：偏灰的半透明门
+        plane(PX, GY1, GY2, za, zb, 'rgba(164,172,182,0.55)', a2 * 0.95, null);
+        plane(PX, GY1, GY2, za, zb, 'rgba(226,232,238,0.10)', a2, null);   // 一点高光
+      } else {
+        plane(PX, GY1, GY2, za, zb, GLASS, a2 * 0.35, null);               // 固定扇玻璃：极淡，绝大部分透出去
+      }
+      plane(PX, GY2 - BARP, GY2, za, zb, CB, a2, null);                    // 上框
+      plane(PX, GY1, GY1 + BARP, za, zb, CB, a2, null);                    // 下框
+      plane(PX, GY1, GY2, za, za + 0.052, CB, a2, null);                   // 左框
+      plane(PX, GY1, GY2, zb - 0.052, zb, CB, a2, null);                   // 右框
+    }
+    // 固定扇
+    leaf(z1, z1 + FW, al * 0.95, false);
+    leaf(z2 - FW, z2, al * 0.95, false);
+    // 活动扇（偏灰半透明，随车门同步滑入固定扇后面）
+    leaf(z1 + FW - off, z1 + FW + DW / 2 - off, al, true);
+    leaf(z1 + FW + DW / 2 + off, z1 + FW + DW + off, al, true);
+    // 门洞两侧竖框
+    plane(PX, GY1, GY2, z1 + FW - 0.045, z1 + FW + 0.045, CB, al, null);
+    plane(PX, GY1, GY2, z2 - FW - 0.045, z2 - FW + 0.045, CB, al, null);
+
+    // 合拢时两扇之间的中缝
+    if (off < 0.08){
+      var mid0 = z1 + FW + DW / 2;
+      plane(PX, GY1, GY2, mid0 - 0.03, mid0 + 0.03, '#0d1014', al * 0.85, null);
+    }
+    // 下沿黑色挡板
+    plane(PX, 0.94, GY1, z1, z2, '#0a0c10', al, null);
+  }
+}
+
+function drawVignette(){
+  var vg = ctx.createRadialGradient(cxS, cyS * 0.98, gH * 0.05, cxS, cyS * 0.98, Math.max(gW, gH) * 0.85);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(0.42, 'rgba(0,0,0,0.14)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.78)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, gW, gH);
+}
+
+/* 站台入口端面：凹口在金隧道墙上是一道开口，这里补一面白瓷砖墙把它封住，
+   列车没进站时不会看到站台像敞口盒子一样悬在隧道里 */
+function drawPlatCapStart(){
+  var z = (stS + PLAT_IN) - game.dist;
+  if (z < 0.8 || z > 120) return;
+  var f = fog(z);
+  var a = clamp((z - 0.8) / 2.2, 0, 1);
+  if (a < 0.03) return;
+  var sh = 1 - f * 0.95;
+  var pts = [[2.80, 0.95], [5.60, 0.95], [5.60, 2.95], [3.25, 3.35], [2.80, 3.30]];
+  ctx.globalAlpha = a;
+  ctx.beginPath();
+  var q = P(pts[0][0], pts[0][1], z);
+  ctx.moveTo(q[0], q[1]);
+  for (var i = 1; i < pts.length; i++){
+    q = P(pts[i][0], pts[i][1], z);
+    ctx.lineTo(q[0], q[1]);
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgb(' + Math.round(226 * sh) + ',' + Math.round(228 * sh) + ',' + Math.round(231 * sh) + ')';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(146,156,168,' + (0.40 * a * (1 - f * 0.7)) + ')';
+  ctx.lineWidth = 1;
+  for (var tz = 3.2; tz <= 5.59; tz += 0.7){
+    var r1 = P(tz, 0.96, z), r2 = P(tz, 3.30, z);
+    ctx.beginPath(); ctx.moveTo(r1[0], r1[1]); ctx.lineTo(r2[0], r2[1]); ctx.stroke();
+  }
+  var h1 = P(2.81, 1.60, z), h2 = P(5.59, 1.60, z);
+  ctx.beginPath(); ctx.moveTo(h1[0], h1[1]); ctx.lineTo(h2[0], h2[1]); ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function drawPrevPlat(){
+  for (var i = 0; i < game.plats.length; i++){
+    var pp = game.plats[i];
+    if (game.dist - pp.e > 130 || pp.s - game.dist > 100) continue;
+    var ovs = OVST;
+    OVST = (envAt(pp.e) >= 0.9);
+    withRange(pp.s, pp.e, function(){ drawPlatform(); drawScreenDoors(); });
+    OVST = ovs;
+  }
+}
+
+function drawWorld(){
+  var bg = ctx.createLinearGradient(0, 0, 0, gH);
+  bg.addColorStop(0, '#07090d');
+  bg.addColorStop(0.45, '#10151b');
+  bg.addColorStop(1, '#04060a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, gW, gH);
+
+  var over = envAt(game.dist + 26);
+  game.over = over;
+  OVST = (over >= 0.9);
+  if (over >= 0.9){
+    drawOutdoor(over);
+  } else {
+  drawBands();
+  drawWallLines();
+
+  // 墙面明暗（顶部受灯照更亮）
+  var wg = ctx.createLinearGradient(0, cyS - gH * 0.36, 0, gH);
+  wg.addColorStop(0, 'rgba(120,150,180,0.12)');
+  wg.addColorStop(0.45, 'rgba(0,0,0,0.10)');
+  wg.addColorStop(1, 'rgba(0,0,0,0.62)');
+  ctx.fillStyle = wg;
+  ctx.fillRect(0, 0, gW, gH);
+
+  }
+  drawVignette();
+  drawFloor();
+  drawWalkway();
+  drawTies();
+  drawRails();
+  if (over < 0.9){
+    drawLamps();
+    drawWires();
+  }
+  drawPlatform();
+
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.18;
+  var pr = gW * 0.52;
+  var pp = [cxS - gW * 0.10, gH * 0.92];
+  ctx.drawImage(glowSprite, pp[0] - pr, pp[1] - pr * 0.42, pr * 2, pr * 0.84);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
+  // 隧道深处压暗，强化纵深感
+  if (over < 0.9){
+    var dg = ctx.createRadialGradient(cxS, cyS, 0, cxS, cyS, gH * 0.34);
+    dg.addColorStop(0, 'rgba(0,0,0,0.55)');
+    dg.addColorStop(0.55, 'rgba(0,0,0,0.20)');
+    dg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = dg;
+    ctx.fillRect(0, 0, gW, gH);
+  }
+
+  /* 坡道过渡：隧道尽头透进来的天光 */
+  if (over > 0.02 && over < 0.9){
+    var po = ctx.createRadialGradient(cxS, cyS, 0, cxS, cyS, gW * 0.18);
+    po.addColorStop(0, 'rgba(226,240,250,' + (0.55 * over).toFixed(2) + ')');
+    po.addColorStop(1, 'rgba(226,240,250,0)');
+    ctx.fillStyle = po;
+    ctx.beginPath(); ctx.arc(cxS, cyS, gW * 0.18, 0, 6.2832); ctx.fill();
+  }
+  drawStation();
+  drawScreenDoors();   // 屏蔽门置于最上层，盖在站台端墙之上
+  drawPlatCapStart();  // 站台入口端面封口
+  drawPrevPlat();
+}
+
+/* ============================================================
+   地面段（高架桥 + 天空 + 城市）
+   ============================================================ */
+function drawOutdoor(over){
+  var rainy = game.rain;
+  var sky = ctx.createLinearGradient(0, 0, 0, cyS + gH * 0.05);
+  if (rainy){
+    sky.addColorStop(0, '#45525e');
+    sky.addColorStop(0.55, '#77868f');
+    sky.addColorStop(1, '#b6c2ca');
+  } else {
+    sky.addColorStop(0, '#3f7dbe');
+    sky.addColorStop(0.55, '#8dc0e8');
+    sky.addColorStop(1, '#dcedf8');
+  }
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, gW, gH);
+
+  /* 远处城市天际线 */
+  var hy = cyS + gH * 0.015;
+  ctx.fillStyle = rainy ? 'rgba(124,139,151,0.50)' : 'rgba(160,186,205,0.50)';
+  for (var i = -1; i < 16; i++){
+    var bx = i * gW * 0.075 + ((i * i) % 5) * 8;
+    var bw = gW * 0.045 + ((i * 3) % 4) * gW * 0.011;
+    var bh = gH * (0.03 + ((i * 7) % 10) / 70);
+    ctx.fillRect(bx, hy - bh, bw, bh + gH * 0.02);
+  }
+  /* 近地面雾 */
+  var hz = ctx.createLinearGradient(0, hy, 0, gH);
+  hz.addColorStop(0, rainy ? 'rgba(150,164,175,0.55)' : 'rgba(178,200,216,0.50)');
+  hz.addColorStop(1, rainy ? 'rgba(96,108,118,0.86)' : 'rgba(122,144,162,0.80)');
+  ctx.fillStyle = hz;
+  ctx.fillRect(0, hy, gW, gH - hy);
+
+  /* 高架桥护栏：墙身连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走 */
+  quad4p(P(-5.15, 0, 2), P(-5.15, 1.20, 2), P(-5.15, 1.20, 96), P(-5.15, 0, 96), 'rgba(210,217,224,0.97)', 1);
+  quad4p(P(-5.15, 1.20, 2), P(-5.15, 1.34, 2), P(-5.15, 1.34, 96), P(-5.15, 1.20, 96), 'rgba(176,186,196,0.97)', 1);
+  quad4p(P(5.0, 0, 2), P(5.0, 1.20, 2), P(5.0, 1.20, 96), P(5.0, 0, 96), 'rgba(203,210,218,0.97)', 1);
+  quad4p(P(5.0, 1.20, 2), P(5.0, 1.34, 2), P(5.0, 1.34, 96), P(5.0, 1.20, 96), 'rgba(168,178,188,0.97)', 1);
+  var SEGP = 6.0;
+  var wp0 = Math.floor((game.dist + 2.0) / SEGP) * SEGP;
+  ctx.strokeStyle = 'rgba(126,138,150,0.55)';
+  for (var kp = 0; kp < 20; kp++){
+    var wz = wp0 + kp * SEGP;
+    var zj = Math.max(wz - game.dist, 2.0);
+    if (zj > 90) break;
+    var lwj = Math.max(1, 0.05 * FOCAL / zj);
+    var jt = P(-5.15, 0.02, zj), jb = P(-5.15, 1.34, zj);
+    ctx.lineWidth = lwj;
+    ctx.beginPath(); ctx.moveTo(jt[0], jt[1]); ctx.lineTo(jb[0], jb[1]); ctx.stroke();
+    jt = P(5.0, 0.02, zj); jb = P(5.0, 1.34, zj);
+    ctx.beginPath(); ctx.moveTo(jt[0], jt[1]); ctx.lineTo(jb[0], jb[1]); ctx.stroke();
+  }
+
+  /* 雨丝 */
+  if (rainy){
+    var tt = performance.now() / 1000;
+    ctx.strokeStyle = 'rgba(228,240,250,0.34)';
+    ctx.lineWidth = 1.1;
+    for (var r = 0; r < 90; r++){
+      var rx = (r * 137.5) % gW;
+      var ry = (r * 91.7 + tt * 900) % (gH * 0.8);
+      ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 4, ry + 18); ctx.stroke();
+    }
+  }
+}
+
+/* ============================================================
+   驾驶舱
+   ============================================================ */
+/* 驾驶舱：整圈窗框与仪表台都是真实三维盒体，与隧道同一套透视，固定正前方视角 */
+var CBK_FZ = 1.30;      // 前风挡框所在平面（司机前方 1.3m）
+var CBK_HW = 0.90;      // 前挡风玻璃边缘半宽
+var CBK_Y0 = 1.00;      // 窗台 / 仪表台面高度
+var CBK_Y1 = 1.90;      // 风挡上沿（上方留一条车顶横梁）
+var CBK_OX = 3.0, CBK_OY0 = -1.5, CBK_OY1 = 4.6;   // 框外侧边界（远超画面）
+var CBK_XA = 1.10;      // A 柱外缘（A 柱宽 0.20m）
+var CBK_XB = 1.42;      // B 柱内侧（侧窗宽 0.32m），B 柱再往外的车壁延伸
+var CBK_WY0 = 1.06, CBK_WY1 = 1.82;   // 侧窗上下沿
+
+function drawCockpit(){
+  var FZ = CBK_FZ, XW = CBK_HW, XA = CBK_XA, XB = CBK_XB;
+  var WY0 = CBK_WY0, WY1 = CBK_WY1;
+  var Y0 = CBK_Y0, Y1 = CBK_Y1, OX = CBK_OX, OY0 = CBK_OY0, OY1 = CBK_OY1;
+
+  // ---- 顶棚 / 底部前围板（横贯全幅）----
+  polyFill([P3(-OX, OY1, FZ), P3(OX, OY1, FZ), P3(OX, Y1, FZ), P3(-OX, Y1, FZ)], '#0a1017', 1);
+  polyFill([P3(-OX, OY0, FZ), P3(OX, OY0, FZ), P3(OX, Y0, FZ), P3(-OX, Y0, FZ)], '#0a1017', 1);
+
+  var side, sx;
+  for (side = 0; side < 2; side++){
+    sx = side ? -1 : 1;
+    // 侧壁（B 柱及以外），越靠外越暗
+    var gS = ctx.createLinearGradient(P3(sx * XB, WY1, FZ)[0], 0, P3(sx * OX, WY1, FZ)[0], 0);
+    gS.addColorStop(0, '#1a232d');
+    gS.addColorStop(0.45, '#0e161d');
+    gS.addColorStop(1, '#070b10');
+    polyFill([P3(sx * XB, OY1, FZ), P3(sx * OX, OY1, FZ), P3(sx * OX, OY0, FZ), P3(sx * XB, OY0, FZ)], gS, 1);
+
+    // A 柱与侧窗之间、侧窗上下的框板
+    polyFill([P3(sx * XW, Y1, FZ), P3(sx * XB, Y1, FZ), P3(sx * XB, Y0, FZ), P3(sx * XW, Y0, FZ)], '#0d151d', 1);
+
+    // 侧窗玻璃（固定视角下看不到车外，做深色玻璃 + 反光）
+    var gWg = ctx.createLinearGradient(P3(sx * XA, WY1, FZ)[0], P3(sx * XA, WY0, FZ)[1],
+                                       P3(sx * XB, WY0, FZ)[0], P3(sx * XB, WY1, FZ)[1]);
+    gWg.addColorStop(0, 'rgba(96,132,166,0.30)');
+    gWg.addColorStop(0.42, 'rgba(40,58,78,0.26)');
+    gWg.addColorStop(1, 'rgba(150,186,220,0.16)');
+    polyFill([P3(sx * XA, WY1, FZ), P3(sx * XB, WY1, FZ), P3(sx * XB, WY0, FZ), P3(sx * XA, WY0, FZ)],
+             gWg, 1, 'rgba(150,192,228,0.16)', 1);
+    var wq = [P3(sx * XA, WY1, FZ), P3(sx * XB, WY1, FZ), P3(sx * XB, WY0, FZ), P3(sx * XA, WY0, FZ)];
+    var gWr = ctx.createLinearGradient(wq[0][0], wq[0][1], wq[2][0], wq[2][1]);
+    gWr.addColorStop(0, 'rgba(214,236,255,0.16)');
+    gWr.addColorStop(0.45, 'rgba(214,236,255,0.02)');
+    gWr.addColorStop(0.62, 'rgba(226,242,255,0.20)');
+    gWr.addColorStop(0.74, 'rgba(214,236,255,0.03)');
+    gWr.addColorStop(1, 'rgba(214,236,255,0)');
+    polyFill(wq, gWr, 1);
+
+    // ---- A 柱：从上到下略微外张的柱身（带受光面）----
+    var ab = (sx > 0) ? [P3(XW, Y1, FZ), P3(XA, Y1, FZ), P3(XA + 0.05, Y0, FZ), P3(XW + 0.05, Y0, FZ)]
+                      : [P3(-XW, Y1, FZ), P3(-XA, Y1, FZ), P3(-XA - 0.05, Y0, FZ), P3(-XW - 0.05, Y0, FZ)];
+    var gA = ctx.createLinearGradient(ab[0][0], 0, ab[1][0], 0);
+    gA.addColorStop(0, '#23303c');
+    gA.addColorStop(0.35, '#141d26');
+    gA.addColorStop(1, '#080c11');
+    polyFill(ab, gA, 1, 'rgba(170,205,235,0.22)', 1.2);
+
+    // A 柱内侧收边（风挡那一边的亮棱）
+    var e1 = P3(sx * XW, Y1, FZ), e2 = P3(sx * XW, Y0, FZ);
+    ctx.beginPath();
+    ctx.moveTo(e1[0], e1[1]); ctx.lineTo(e2[0], e2[1]);
+    ctx.strokeStyle = 'rgba(178,212,244,0.34)';
+    ctx.lineWidth = 2; ctx.stroke();
+  }
+
+  // ---- 仪表台（水平台面 + 立面）----
+  var sillPt = P3(0, Y0, FZ);
+  var gD = ctx.createLinearGradient(0, sillPt[1], 0, gH);
+  gD.addColorStop(0, '#232e3a');
+  gD.addColorStop(0.45, '#161f29');
+  gD.addColorStop(1, '#0a1016');
+  polyFill([P3(-OX, Y0, 0.24), P3(OX, Y0, 0.24), P3(OX, Y0, FZ), P3(-OX, Y0, FZ)], gD, 1);
+  polyFill([P3(-OX, Y0 - 0.02, 0.24), P3(OX, Y0 - 0.02, 0.24),
+            P3(OX, Y0 - 0.85, 0.24), P3(-OX, Y0 - 0.85, 0.24)], '#060a0f', 1);
+
+  // ---- 前挡风玻璃的斜向反光 ----
+  var q = [P3(-XW, Y1, FZ), P3(XW, Y1, FZ), P3(XW, Y0, FZ), P3(-XW, Y0, FZ)];
+  var gG = ctx.createLinearGradient(q[0][0], q[0][1], q[2][0], q[2][1]);
+  gG.addColorStop(0, 'rgba(200,225,248,0.10)');
+  gG.addColorStop(0.30, 'rgba(200,225,248,0.02)');
+  gG.addColorStop(0.42, 'rgba(226,240,255,0.14)');
+  gG.addColorStop(0.52, 'rgba(200,225,248,0.03)');
+  gG.addColorStop(1, 'rgba(200,225,248,0.0)');
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(q[0][0], q[0][1]);
+  ctx.lineTo(q[1][0], q[1][1]);
+  ctx.lineTo(q[2][0], q[2][1]);
+  ctx.lineTo(q[3][0], q[3][1]);
+  ctx.closePath();
+  ctx.fillStyle = gG;
+  ctx.fill();
+  ctx.restore();
+
+  // ---- 台面接缝 ----
+  var d1 = P3(-XW, Y0, 0.88), d2 = P3(XW, Y0, 0.88);
+  ctx.beginPath();
+  ctx.moveTo(d1[0], d1[1]); ctx.lineTo(d2[0], d2[1]);
+  ctx.strokeStyle = 'rgba(150,192,228,0.16)';
+  ctx.lineWidth = 1.2; ctx.stroke();
+}
+
+/* 车厢框体的三维投影（坐姿视高，与隧道同一套透视，不带线路 S 弯） */
+var CAMY_CAB = 1.34;
+function P3(lx, y, z){
+  if (z < 0.16) z = 0.16;
+  return [cxS + lx * FOCAL / z, cyS - (y - CAMY_CAB) * FOCAL / z];
+}
+/* ---------- 风挡雨滴 + 雨刮 ---------- */
+function glassQuad(){
+  var a = P3(-CBK_HW, CBK_Y1, CBK_FZ), b = P3(CBK_HW, CBK_Y1, CBK_FZ);
+  var c = P3(CBK_HW, CBK_Y0, CBK_FZ), d = P3(-CBK_HW, CBK_Y0, CBK_FZ);
+  return [a, b, c, d];
+}
+function updateRain(dt){
+  if (RAIN.on && game.over > 0.30){
+    if (RAIN.drops.length < 110 && Math.random() < dt * 24){
+      RAIN.drops.push({ u: Math.random(), v: Math.random() * 0.85, a: 0.55, s: 0.4 + Math.random() * 0.9, r: 2 + Math.random() * 3 });
+    }
+  }
+  for (var i = RAIN.drops.length - 1; i >= 0; i--){
+    var d = RAIN.drops[i];
+    d.v += dt * 0.030 * d.s;
+    if (d.v > 1.02){ d.v = -0.04; d.u = Math.random(); }
+    if (game.wiper){
+      var ph = 0.5 - 0.5 * Math.cos(RAIN.wipe * 2.6);
+      if (Math.abs(d.u - ph) < 0.12) d.a -= dt * 0.85;
+    }
+    if (d.a <= 0.02) RAIN.drops.splice(i, 1);
+  }
+  if (game.wiper) RAIN.wipe += dt;
+}
+function drawWindshieldRain(){
+  if (!RAIN.drops.length && !game.wiper) return;
+  var q = glassQuad();
+  var x0 = q[0][0], x1 = q[1][0], y0 = q[0][1], y1 = q[2][1];
+  var wid = x1 - x0, hgt = y1 - y0;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[1][0], q[1][1]);
+  ctx.lineTo(q[2][0], q[2][1]); ctx.lineTo(q[3][0], q[3][1]);
+  ctx.closePath(); ctx.clip();
+  for (var i = 0; i < RAIN.drops.length; i++){
+    var d = RAIN.drops[i];
+    var x = x0 + wid * d.u, y = y0 + hgt * d.v;
+    ctx.globalAlpha = Math.min(0.8, Math.max(0.04, d.a));
+    ctx.fillStyle = 'rgba(222,238,250,0.95)';
+    ctx.beginPath(); ctx.ellipse(x, y, d.r * 0.78, d.r, 0, 0, 6.2832); ctx.fill();
+    ctx.globalAlpha = Math.min(0.95, d.a * 1.3);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.beginPath(); ctx.ellipse(x - d.r * 0.24, y - d.r * 0.34, d.r * 0.2, d.r * 0.26, 0, 0, 6.2832); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  if (game.wiper){
+    var ph = 0.5 - 0.5 * Math.cos(RAIN.wipe * 2.6);
+    var px = x0 + wid * 0.5, py = y1 + hgt * 0.14;
+    var tx = x0 + wid * ph, ty = y0 - hgt * 0.03;
+    ctx.strokeStyle = 'rgba(18,22,28,0.9)';
+    ctx.lineWidth = Math.max(3, hgt * 0.022);
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.strokeStyle = 'rgba(96,108,124,0.85)';
+    ctx.lineWidth = Math.max(2, hgt * 0.012);
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
+  }
+  ctx.restore();
+}
+function wiperGeom(){
+  var w = Math.min(gH * 0.185, gW * 0.16), h = gH * 0.072;
+  return { x: gW - gH * 0.255 - gH * 0.10 - w, y: gH * 0.235, w: w, h: h };
+}
+function drawWiperBtn(){
+  var r = wiperGeom();
+  rr(r.x, r.y, r.w, r.h, r.h * 0.32);
+  ctx.fillStyle = game.wiper ? 'rgba(46,190,146,0.94)' : 'rgba(26,38,50,0.92)';
+  ctx.fill();
+  ctx.strokeStyle = game.wiper ? 'rgba(150,255,224,0.62)' : 'rgba(140,180,215,0.32)';
+  ctx.lineWidth = 1.3; ctx.stroke();
+  txt('雨刮', r.x + r.w / 2, r.y + r.h / 2, r.h * 0.44, game.wiper ? '#f2fffb' : '#cfe0ee', 'center', 700);
+}
+
+function polyFill(pts, fill, alpha, stroke, lw){
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  if (alpha !== undefined) ctx.globalAlpha = alpha;
+  if (fill){ ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke){ ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+  if (alpha !== undefined) ctx.globalAlpha = 1;
+}
+
+function drawLever(){
+  var G = leverGeom();
+  var cx = G.x + G.w / 2;
+  var zeroY = leverY(0, G);
+  var knobY = leverY(game.notch, G);
+
+  // 底座
+  ctx.save();
+  rr(G.x - G.w * 0.72, G.y - G.h * 0.055, G.w * 2.4, G.h * 1.10, gH * 0.014);
+  ctx.fillStyle = 'rgba(8,12,17,0.82)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(110,150,185,0.20)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // 滑槽
+  rr(cx - G.w * 0.19, G.y, G.w * 0.38, G.h, G.w * 0.19);
+  ctx.fillStyle = '#11171e';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(90,120,150,0.25)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // 刻度
+  for (var i = -30; i <= 100; i += 10){
+    var ty = leverY(i, G);
+    ctx.beginPath();
+    ctx.moveTo(cx - G.w * 0.36, ty);
+    ctx.lineTo(cx - G.w * 0.24, ty);
+    ctx.strokeStyle = i === 0 ? 'rgba(190,215,235,0.55)' : 'rgba(120,150,175,0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // 牵引 / 制动色条
+  var bar = ctx.createLinearGradient(0, G.y, 0, G.y + G.h);
+  if (game.notch > 0){
+    bar.addColorStop(0, 'rgba(80,240,180,0.85)');
+    bar.addColorStop(1, 'rgba(80,240,180,0.15)');
+    ctx.strokeStyle = bar;
+  } else {
+    bar.addColorStop(0, 'rgba(255,90,90,0.15)');
+    bar.addColorStop(1, 'rgba(255,90,90,0.85)');
+    ctx.strokeStyle = bar;
+  }
+  ctx.beginPath();
+  ctx.moveTo(cx, zeroY);
+  ctx.lineTo(cx, knobY);
+  ctx.lineWidth = G.w * 0.16;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+
+  // 零位线
+  ctx.beginPath();
+  ctx.moveTo(cx - G.w * 0.55, zeroY);
+  ctx.lineTo(cx + G.w * 0.55, zeroY);
+  ctx.strokeStyle = 'rgba(200,220,240,0.30)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // 手柄头
+  rr(G.x, knobY - G.knobH / 2, G.w, G.knobH, G.w * 0.22);
+  var kg = ctx.createLinearGradient(G.x, knobY - G.knobH / 2, G.x + G.w, knobY + G.knobH / 2);
+  kg.addColorStop(0, '#39434f');
+  kg.addColorStop(0.45, '#20272f');
+  kg.addColorStop(1, '#0d1218');
+  ctx.fillStyle = kg;
+  ctx.fill();
+  ctx.strokeStyle = game.notch > 0 ? 'rgba(90,240,180,0.55)'
+                 : (game.notch < 0 ? 'rgba(255,110,110,0.6)' : 'rgba(160,185,210,0.45)');
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 握纹
+  ctx.strokeStyle = 'rgba(190,215,235,0.22)';
+  ctx.lineWidth = 1;
+  for (var j = 1; j <= 3; j++){
+    var yy = knobY - G.knobH / 2 + (G.knobH * j / 4);
+    ctx.beginPath();
+    ctx.moveTo(G.x + G.w * 0.22, yy);
+    ctx.lineTo(G.x + G.w * 0.78, yy);
+    ctx.stroke();
+  }
+
+  // 数值
+  var n = game.notch;
+  var col = n > 0 ? '#4ff0b6' : (n < 0 ? '#ff6b6b' : 'rgba(190,210,228,0.85)');
+  txt(n > 0 ? '+' + n : String(Math.abs(n)), cx - G.w * 0.42, knobY, gH * 0.036, col, 'right', 700);
+  ctx.restore();
+
+  // 刻度文字
+  txt('100', cx - G.w * 0.72, G.y + G.knobH / 2 - 2, gH * 0.020, 'rgba(180,205,225,0.5)', 'right', 500);
+  txt('0',   cx - G.w * 0.72, zeroY, gH * 0.020, 'rgba(200,225,240,0.7)', 'right', 500);
+  txt('30', cx - G.w * 0.72, G.y + G.h - G.knobH / 2 + 2, gH * 0.020, 'rgba(180,205,225,0.5)', 'right', 500);
+  txt('制 动', cx, G.y + G.h + gH * 0.032, gH * 0.022, 'rgba(255,120,120,0.6)', 'center', 500);
+  txt('牵 引', cx, G.y - gH * 0.032, gH * 0.022, 'rgba(90,240,180,0.65)', 'center', 500);
+}
+
+function drawGauge(){
+  var cx0 = gW * 0.122, cy0 = gH * 0.905, r = gH * 0.124;
+  var a0 = Math.PI * 0.76, a1 = Math.PI * 2.24;
+  var kmh = clamp(game.v * 3.6, 0, 120);
+
+  ctx.beginPath();
+  ctx.arc(cx0, cy0, r + gH * 0.014, a0 - 0.06, a1 + 0.06);
+  ctx.lineWidth = gH * 0.034;
+  ctx.strokeStyle = 'rgba(6,9,13,0.92)';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx0, cy0, r, a0, a1);
+  ctx.lineWidth = gH * 0.017;
+  ctx.strokeStyle = 'rgba(66,82,100,0.45)';
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  var grd = ctx.createLinearGradient(cx0 - r, cy0, cx0 + r, cy0);
+  grd.addColorStop(0, '#3fe0b0');
+  grd.addColorStop(0.55, '#6ad4ff');
+  grd.addColorStop(1, '#ffb347');
+  ctx.beginPath();
+  ctx.arc(cx0, cy0, r, a0, a0 + (a1 - a0) * kmh / 120);
+  ctx.strokeStyle = grd;
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+
+  for (var i = 0; i <= 12; i++){
+    var a = a0 + (a1 - a0) * i / 12;
+    var r1 = r - gH * 0.006, r2 = r + gH * 0.012;
+    ctx.beginPath();
+    ctx.moveTo(cx0 + Math.cos(a) * r1, cy0 + Math.sin(a) * r1);
+    ctx.lineTo(cx0 + Math.cos(a) * r2, cy0 + Math.sin(a) * r2);
+    ctx.strokeStyle = i >= 10 ? 'rgba(255,140,110,0.55)' : 'rgba(150,180,205,0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  var an = a0 + (a1 - a0) * kmh / 120;
+  ctx.beginPath();
+  ctx.moveTo(cx0 - Math.cos(an) * r * 0.12, cy0 - Math.sin(an) * r * 0.12);
+  ctx.lineTo(cx0 + Math.cos(an) * r * 0.86, cy0 + Math.sin(an) * r * 0.86);
+  ctx.strokeStyle = '#ffe6bd';
+  ctx.lineWidth = gH * 0.006;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx0, cy0, gH * 0.012, 0, Math.PI * 2);
+  ctx.fillStyle = '#20272f';
+  ctx.fill();
+
+  txt(String(Math.round(kmh)), cx0, cy0 - r * 0.10, gH * 0.092, '#e9f7ff', 'center', 700);
+  txt('km/h', cx0, cy0 + r * 0.32, gH * 0.024, 'rgba(176,203,225,0.72)', 'center', 500);
+
+  var n = game.notch;
+  var lab = n > 0 ? '牵引 ' + n : (n < 0 ? '制动 ' + Math.abs(n) : '惰行 0');
+  var lc = n > 0 ? '#4ff0b6' : (n < 0 ? '#ff7070' : 'rgba(190,208,224,0.85)');
+  var py = cy0 - r * 1.30;
+  ctx.font = '600 ' + (gH * 0.026) + 'px ' + FONT_STACK;
+  var lw2 = ctx.measureText(lab).width + gH * 0.05;
+  rr(cx0 - lw2 / 2, py - gH * 0.024, lw2, gH * 0.048, gH * 0.024);
+  ctx.fillStyle = 'rgba(7,12,17,0.55)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120,190,220,0.22)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  txt(lab, cx0, py, gH * 0.026, lc, 'center', 600);
+}
+
+/* 车门键几何：开关门合成一个键 */
+function doorGeom(){
+  var bw = gH * 0.400, bh = gH * 0.100;
+  return { x: gW * 0.605 - bw / 2, y: gH * 0.846, w: bw, h: bh };
+}
+
+function canOpenDoor(){
+  return game.door === 'closed' && game.v < 0.15 && !game.holdStop &&
+         Math.abs(game.nextStop - game.dist) <= 7;
+}
+function canCloseDoor(){ return game.door === 'open' && game.dwell >= game.dwellNeed; }
+
+/* 一个键：门关着就开，门开够 3.5 秒就关 */
+function doDoor(){
+  if (game.door === 'closed') doOpenDoor();
+  else if (game.door === 'open') doCloseDoor();
+  else toast('车门正在动作', '#ffce63');
+}
+
+function drawDoorButtons(){
+  var G = doorGeom();
+  var openable = canOpenDoor(), closeable = canCloseDoor();
+  var lab, col, on, prog = 0;
+
+  if (game.door === 'closed'){
+    lab = openable ? '开门' : '开门'; col = '#3ddc9a'; on = openable;
+  } else if (game.door === 'opening'){
+    lab = '开门中…'; col = '#3ddc9a'; on = false; prog = game.doorP;
+  } else if (game.door === 'open'){
+    if (closeable){ lab = '关门'; col = '#ffc255'; on = true; }
+    else { lab = '等待 ' + Math.max(0, (game.dwellNeed - game.dwell)).toFixed(1) + 's'; col = '#9fe8ff'; on = false; }
+    prog = 1;
+  } else {
+    lab = '关门中…'; col = '#ffc255'; on = false; prog = game.doorP;
+  }
+
+  rr(G.x, G.y, G.w, G.h, G.h * 0.30);
+  ctx.fillStyle = on ? 'rgba(9,22,20,0.94)' : 'rgba(10,14,19,0.68)';
+  ctx.fill();
+  ctx.strokeStyle = on ? col : 'rgba(120,150,180,0.22)';
+  ctx.lineWidth = on ? 2 : 1;
+  ctx.stroke();
+
+  // 门开度：填在按键里
+  if (prog > 0){
+    rr(G.x + 1, G.y + 1, (G.w - 2) * prog, G.h - 2, G.h * 0.30);
+    ctx.fillStyle = game.door === 'closed' ? 'rgba(63,220,154,0.10)' : 'rgba(63,220,154,0.16)';
+    ctx.fill();
+  }
+
+  txt(lab, G.x + G.w / 2, G.y + G.h / 2, gH * 0.033,
+      on ? col : 'rgba(160,188,208,0.55)', 'center', 700);
+
+  // 状态行
+  var st = '', scol = 'rgba(170,200,220,0.82)';
+  if (game.door === 'closed'){
+    if (game.holdStop){ st = '车门已关 · 本站完成'; scol = 'rgba(110,240,185,0.9)'; }
+    else if (openable){ st = '车门已关 · 请开门'; scol = 'rgba(160,235,255,0.9)'; }
+    else { st = '车门已关'; }
+  } else if (game.door === 'opening'){ st = '开门中…'; }
+  else if (game.door === 'open'){
+    var own = Math.max(0, game.dwellNeed - game.dwell);
+    st = own > 0 ? '车门已开 · ' + own.toFixed(1) + 's 后可关门' : '车门已开 · 可以关门';
+    scol = own > 0 ? '#9fe8ff' : '#ffc255';
+  } else { st = '关门中…'; }
+  txt(st, G.x + G.w / 2, G.y - gH * 0.032, gH * 0.023, scol, 'center', 600);
+}
+
+function drawHUD(now){
+  // 里程 / 停靠
+  var x1 = gW * 0.255, y1 = gH * 0.862, y2 = gH * 0.918;
+  txt('累计里程', x1, y1, gH * 0.024, 'rgba(160,190,215,0.55)', 'left', 500);
+  txt((Math.max(0, game.dist - game.odoBase) / 1000).toFixed(2) + ' km', x1 + gH * 0.115, y1, gH * 0.030, '#cfe6f8', 'left', 700);
+  txt('停靠成功', x1, y2, gH * 0.024, 'rgba(160,190,215,0.55)', 'left', 500);
+  txt(game.stations + ' 站', x1 + gH * 0.115, y2, gH * 0.030, '#8ff0c0', 'left', 700);
+
+  // 顶部信息条
+  var remain = game.nextStop - game.dist;
+  var main, sub;
+  if (game.holdStop){
+    main = '本站已停稳';
+    sub = '第 ' + game.stations + ' 站';
+  } else if (game.stoppedAt){
+    main = '本站到位';
+    if (game.door === 'closed')      sub = '请开门';
+    else if (game.door === 'opening') sub = '开门中';
+    else if (game.door === 'open')    sub = (game.dwell < game.dwellNeed ? '关门 ' + Math.max(0, game.dwellNeed - game.dwell).toFixed(1) + 's' : '可以关门');
+    else                              sub = '关门中';
+  } else if (remain > 0){
+    main = '下一站';
+    sub = (remain >= 1000 ? (remain / 1000).toFixed(2) + ' km' : Math.round(remain) + ' m');
+  } else {
+    main = '已越过停车标';
+    sub = Math.abs(Math.round(remain)) + ' m';
+  }
+  var cxp = gW * 0.5, cyp = gH * 0.148;
+  ctx.font = '600 ' + (gH * 0.032) + 'px ' + FONT_STACK;
+  var wMain = ctx.measureText(main).width;
+  ctx.font = '700 ' + (gH * 0.038) + 'px ' + FONT_STACK;
+  var wSub = ctx.measureText(sub).width;
+  var pw = wMain + wSub + gH * 0.16, ph = gH * 0.078;
+  rr(cxp - pw / 2, cyp - ph / 2, pw, ph, ph / 2);
+  ctx.fillStyle = 'rgba(7,12,17,0.62)';
+  ctx.fill();
+  ctx.strokeStyle = remain < 200 ? 'rgba(255,200,90,0.5)' : 'rgba(120,190,220,0.28)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  txt(main, cxp - pw / 2 + gH * 0.070, cyp, gH * 0.030, 'rgba(175,205,228,0.85)', 'left', 500);
+  txt(sub, cxp + pw / 2 - gH * 0.070, cyp, gH * 0.038,
+      remain < 200 ? '#ffcd66' : '#9fe8ff', 'right', 700);
+
+  // 限速提示
+  txt('限速 100 km/h', gW - gH * 0.055, gH * 0.075, gH * 0.024, 'rgba(160,190,215,0.45)', 'right', 500);
+
+  // 超速警告
+  if (game.v * 3.6 > 100 && Math.floor(now / 320) % 2 === 0){
+    txt('超 速', gW * 0.5, gH * 0.245, gH * 0.050, 'rgba(255,90,90,0.92)', 'center', 800);
+  }
+
+  // 开关门按钮
+  drawDoorButtons();
+
+  // 提示
+  txt('上推手柄加速 · 中间匀速 · 下拉制动', gW * 0.5, gH * 0.962, gH * 0.022, 'rgba(150,178,200,0.55)', 'center', 500);
+
+  // 消息
+  if (game.msg){
+    var el = now - game.msgT;
+    if (el < 2400){
+      var al = el < 200 ? el / 200 : (el > 1900 ? (2400 - el) / 500 : 1);
+      ctx.globalAlpha = clamp(al, 0, 1);
+      var my = gH * 0.385;
+      ctx.font = '700 ' + (gH * 0.040) + 'px ' + FONT_STACK;
+      var mw = ctx.measureText(game.msg).width;
+      rr(gW * 0.5 - mw / 2 - gH * 0.02, my - gH * 0.032, mw + gH * 0.04, gH * 0.064, gH * 0.032);
+      ctx.fillStyle = 'rgba(4,8,12,0.55)';
+      ctx.fill();
+      txt(game.msg, gW * 0.5, my, gH * 0.040, game.msgColor, 'center', 700);
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+/* ============================================================
+   主循环
+   ============================================================ */
+var lastT = 0, fcount = 0;
+
+/* ============================================================
+   主界面 / 关于页
+   ============================================================ */
+var ABOUT_TITLE = '地铁驾驶模拟器v1.0.0';
+var ABOUT_PARAS = [
+  '人活着的时候，总归是活着的，只要没有发生什么意外，大部分时候都不会突然不活着。生活里的很多事情，仔细想想，其实都是理所应当的事情，只不过很多人平时不去细想，所以偶尔想起来的时候，才会觉得好像悟出了一点道理，可说到底，道理本来就是那样的。',
+  '早上醒来的人，大多都是刚睡醒，没睡醒的人一般也不会在早上清醒地醒来。一天有二十四个小时，不多不少，刚好就是二十四个小时，既不会比昨天多一秒，也不会比明天少一分。太阳从东边升起的时候，大概率不会从西边升起，这是自古以来一直如此的事情，没人能够改变这件本来就不会改变的自然规律。',
+  '肚子饿的时候，多半是因为很久没有吃东西了，如果刚刚吃过东西，一般情况下肚子就不会太饿。口渴的原因也很简单，大多是身体缺水，只要补充足够的水分，口渴的感觉就会慢慢消失，这是所有人都能够亲身感受到的日常现象，没有任何特殊之处。',
+  '走路的时候，只要脚不停下来，人就会一直往前走，停下脚步的那一刻，人自然也就停在了原地。我们看见的树，只要没有被砍掉，就会一直好好地长在它原本生长的地方，不会无缘无故跑到别的地方去。花开的时候就是花开的状态，花落的时候就是花落的模样，花不开的时候，自然就是没有开的样子。',
+  '时间过得快的时候，往往是我们觉得时间过得很快的时候，时间过得慢的时候，多半是我们觉得时间过得很慢。开心的人在开心的那一刻一定是开心的，难过的人在难过的时候也确实是难过的，情绪从来都是当下最真实的感受，不会有半点虚假。',
+  '每一次明天到来之前，一定都会先经过今天，没有今天就不会有明天，没有昨天也就谈不上今天。我们走过的路，只要走过了，就已经走过了，没走过的路，依旧还是没走过。人生里所有发生过的事情，都是已经发生的事情，没有发生的事情，暂时也不会凭空发生。',
+  '很多看似深奥的道理，拆开来看，其实都是最简单的实话，只不过这些实话太过普通，普通到平时根本没人特意说起。生活本就是这样，平平无奇的日子，日复一日重复着平平无奇的模样，所有的寻常，归根结底，都是寻常本身。',
+  '你现在在读这篇文章的时候，毫无疑问你正在读这篇文章，只要你不停止阅读，你就会一直读下去。一件事情如果大概率有可能发生，那它发生的可能性就是挺大的；一件事情如果几乎不可能发生，它基本就不会发生。人在冷的时候会觉得冷，热的时候自然就会觉得热，这世间大部分的感受，说到底都是人之常情。'
+];
+
+function menuGeom(){
+  var w = Math.min(gW * 0.40, gH * 2.3), h = gH * 0.115, gap = gH * 0.045;
+  var x = gW * 0.09, y0 = gH * 0.435;
+  return {
+    start: { x: x, y: y0, w: w, h: h },
+    quit:  { x: x, y: y0 + h + gap, w: w, h: h },
+    about: { x: x, y: y0 + (h + gap) * 2, w: w, h: h }
+  };
+}
+function aboutBackGeom(){
+  return { x: gW - gH * 0.36, y: gH * 0.045, w: gH * 0.30, h: gH * 0.10 };
+}
+
+/* 背景：深色隧道感底 + 一点轨道透视线 */
+function drawMenuBg(){
+  var g = ctx.createLinearGradient(0, 0, 0, gH);
+  g.addColorStop(0, '#070a0f');
+  g.addColorStop(0.55, '#0e141c');
+  g.addColorStop(1, '#04060a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, gW, gH);
+
+  var cy = gH * 0.62, cx = gW * 0.5;
+  ctx.strokeStyle = 'rgba(120,160,200,0.10)';
+  ctx.lineWidth = 1.2;
+  for (var i = 1; i <= 7; i++){
+    var w = gW * 0.04 * i, h = gH * 0.055 * i;
+    ctx.beginPath();
+    ctx.moveTo(cx - w, cy + h);
+    ctx.lineTo(cx - w * 0.9, cy - h);
+    ctx.moveTo(cx + w, cy + h);
+    ctx.lineTo(cx + w * 0.9, cy - h);
+    ctx.stroke();
+  }
+  var vg = ctx.createRadialGradient(cx, gH * 0.45, gH * 0.1, cx, gH * 0.45, gH * 0.95);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.72)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, gW, gH);
+}
+
+function drawButton(r, label, kind, ts){
+  var hot = kind === 'primary';
+  rr(r.x, r.y, r.w, r.h, r.h * 0.28);
+  var g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+  if (hot){
+    g.addColorStop(0, 'rgba(47,196,152,0.95)');
+    g.addColorStop(1, 'rgba(24,132,110,0.95)');
+  } else {
+    g.addColorStop(0, 'rgba(38,52,68,0.92)');
+    g.addColorStop(1, 'rgba(20,29,39,0.92)');
+  }
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = hot ? 'rgba(150,255,224,0.55)' : 'rgba(140,180,215,0.30)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  txt(label, r.x + r.w / 2, r.y + r.h / 2, r.h * 0.46, hot ? '#f2fffb' : '#d7e6f4', 'center', 700);
+}
+
+
+
+/* 右下角：车站 3D 小场景（封面动画）——列车进站、停 5 秒、开门→关门→开走 */
+var MENU_SCALE = 2 / 3;          // 开始界面整体缩到 2/3，贴左上角
+var COVER_CYCLE = 15.5;          // 一个循环的秒数
+var CV_YAW = -0.42;              // 封面相机水平偏航
+var CV_CAMZ = 0;              // 封面相机在站台上的纵向位置（m）
+var CV_CAMX = 1.9;               // 封面相机在站台上的横向位置（m）
+var CV_EYE = 2.30;               // 封面相机视高（m）
+
+function coverGeom(){
+  return { x: gW * 0.405, y: gH * 0.235, w: gW * 0.575, h: gH * 0.735 };
+}
+function coverTrainZ(t){
+  if (t < 5){ var p = t / 5; return 6 + 78 * (1 - p) * (1 - p); }    // 从隧道深处驶入
+  if (t < 11.5) return 6;                                            // 停站
+  if (t < 15.5){ var q = (t - 11.5) / 4.0; return 6 - 44 * q * q; }  // 沿前进方向驶出画面
+  return -38;
+}
+function coverDoorP(t){
+  if (t < 5.0) return 0;
+  if (t < 7.0) return (t - 5.0) / 2.0;          // 开门 2 秒
+  if (t < 9.5) return 1;
+  if (t < 11.5) return 1 - (t - 9.5) / 2.0;     // 关门 2 秒
+  return 0;
+}
+
+/* 投影器：固定机位，静态几何可以缓存复用 */
+function coverProj(g, R){
+  var vx = R.x + R.w * 0.42, vy = R.y + R.h * 0.415;
+  var F = R.w * 0.80, EYE = CV_EYE;
+  var cy = Math.cos(CV_YAW), sy = Math.sin(CV_YAW);
+  function P(X, Y, Z){
+    var dx = X - CV_CAMX, dz = Z - CV_CAMZ;
+    var Xc = dx * cy - dz * sy, Zc = dx * sy + dz * cy;
+    if (Zc < 0.6) Zc = 0.6;
+    return [vx + F * Xc / Zc, vy - F * (Y - EYE) / Zc];
+  }
+  function poly(pts, fill, stroke, lw){
+    g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]);
+    for (var i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+    g.closePath();
+    if (fill){ g.fillStyle = fill; g.fill(); }
+    if (stroke){ g.strokeStyle = stroke; g.lineWidth = lw || 1; g.stroke(); }
+  }
+  function quad(a, b, c, d, fill, stroke, lw){ poly([a, b, c, d], fill, stroke, lw); }
+  return { P: P, poly: poly, quad: quad, vx: vx, vy: vy, F: F };
+}
+
+function coverTiles(P, quad, X, z0, z1, y0, y1){
+  var tRow = 0.30, tCol = 1.10;
+  var ti = 0;
+  for (var tz = z0; tz < z1; tz += tCol, ti++){
+    var tj = 0;
+    for (var ty = y0; ty < y1; ty += tRow, tj++){
+      var z2 = Math.min(tz + tCol, z1), y2 = Math.min(ty + tRow, y1);
+      var lum = 204 + ((ti + tj) % 2 ? -8 : 0) - Math.min(26, ti * 0.55);
+      quad(P(X, ty, z2), P(X, y2, z2), P(X, y2, tz), P(X, ty, tz),
+           'rgb(' + lum + ',' + (lum + 7) + ',' + (lum + 13) + ')', 'rgba(146,158,168,0.55)', 1);
+    }
+  }
+}
+
+
+/* 静态层：隧道、地面、右墙、顶棚、轨道、长椅、门上方的白瓷砖墙 */
+function coverPaintBG(g, R, J){
+  var ZN = 0.4;
+  var P = J.P, poly = J.poly, quad = J.quad;
+  g.save();
+  g.beginPath(); g.rect(R.x, R.y, R.w, R.h); g.clip();
+
+  g.fillStyle = '#080b10';
+  g.fillRect(R.x, R.y, R.w, R.h);
+  var bg = g.createRadialGradient(J.vx, J.vy, R.w * 0.02, J.vx, J.vy, R.w * 0.78);
+  bg.addColorStop(0, 'rgba(104,132,158,0.46)');
+  bg.addColorStop(0.30, 'rgba(32,45,60,0.55)');
+  bg.addColorStop(1, 'rgba(5,7,10,0.98)');
+  g.fillStyle = bg;
+  g.fillRect(R.x, R.y, R.w, R.h);
+
+  /* 隧道环 */
+  var rings = [72, 58, 46, 36, 28, 21, 15.5, 11.5, 8.4, 6.2, 4.4];
+  for (var i = 0; i < rings.length; i++){
+    var Z = rings[i], f = 1 - i / rings.length;
+    g.strokeStyle = 'rgba(150,178,205,' + (0.05 + 0.16 * f) + ')';
+    g.lineWidth = 1;
+    var a1 = P(-7.2, 0, Z), b1 = P(5.0, 0, Z), c1 = P(5.0, 4.9, Z), d1 = P(-7.2, 4.9, Z);
+    g.beginPath(); g.moveTo(a1[0], a1[1]); g.lineTo(b1[0], b1[1]);
+    g.lineTo(c1[0], c1[1]); g.lineTo(d1[0], d1[1]); g.closePath(); g.stroke();
+  }
+  quad(P(-7.2, 0, 74), P(5.0, 0, 74), P(5.0, 4.9, 74), P(-7.2, 4.9, 74), 'rgba(11,15,21,0.92)');
+  quad(P(-7.2, 0, 74), P(-7.2, 4.9, 74), P(-7.2, 4.9, ZN), P(-7.2, 0, ZN), 'rgba(24,30,38,0.92)');
+
+  /* 隧道口灯光 */
+  var mouth = P(-1.5, 1.9, 70);
+  var mg = g.createRadialGradient(mouth[0], mouth[1], 0, mouth[0], mouth[1], R.w * 0.16);
+  mg.addColorStop(0, 'rgba(210,226,240,0.20)');
+  mg.addColorStop(0.45, 'rgba(150,180,205,0.10)');
+  mg.addColorStop(1, 'rgba(150,180,205,0)');
+  g.fillStyle = mg;
+  g.beginPath(); g.arc(mouth[0], mouth[1], R.w * 0.16, 0, 6.2832); g.fill();
+
+  /* 顶棚 + 横梁 */
+  quad(P(-7.2, 4.90, 74), P(5.0, 4.90, 74), P(5.0, 4.90, ZN), P(-7.2, 4.90, ZN), 'rgba(30,36,44,0.96)');
+  var ceilG = g.createLinearGradient(0, J.vy, 0, R.y);
+  ceilG.addColorStop(0, 'rgba(120,140,160,0.10)');
+  ceilG.addColorStop(1, 'rgba(0,0,0,0.35)');
+  quad(P(-7.2, 4.90, 74), P(5.0, 4.90, 74), P(5.0, 4.90, ZN), P(-7.2, 4.90, ZN), ceilG);
+  for (var cz2 = 6; cz2 < 72; cz2 += 6){
+    quad(P(-7.2, 4.62, cz2), P(5.0, 4.62, cz2), P(5.0, 4.90, cz2), P(-7.2, 4.90, cz2), 'rgba(18,22,28,0.55)');
+  }
+
+  /* 站台地面（白瓷砖） */
+  var fN = P(-1.05, 0, 74), fF = P(5.0, 0, 74), nN = P(-1.05, 0, ZN), nF = P(5.0, 0, ZN);
+  var fg = g.createLinearGradient(0, J.vy, 0, R.y + R.h);
+  fg.addColorStop(0, 'rgba(196,206,214,0.95)');
+  fg.addColorStop(0.55, 'rgba(206,215,222,0.95)');
+  fg.addColorStop(1, 'rgba(158,170,180,0.95)');
+  quad(fN, fF, nF, nN, fg, null);
+  g.strokeStyle = 'rgba(124,138,150,0.42)';
+  g.lineWidth = 1;
+  for (var z = 0.9; z < 74; z += 1.35){
+    var l1 = P(-1.05, 0, z), l2 = P(5.0, 0, z);
+    g.beginPath(); g.moveTo(l1[0], l1[1]); g.lineTo(l2[0], l2[1]); g.stroke();
+  }
+  for (var xw = -1.05; xw <= 5.0; xw += 1.05){
+    var m1 = P(xw, 0, ZN), m2 = P(xw, 0, 74);
+    g.beginPath(); g.moveTo(m1[0], m1[1]); g.lineTo(m2[0], m2[1]); g.stroke();
+  }
+  /* 黄色安全线 */
+  quad(P(-1.05, 0.01, 74), P(-0.86, 0.01, 74), P(-0.86, 0.01, ZN), P(-1.05, 0.01, ZN), 'rgba(216,170,62,0.9)');
+  quad(P(-0.86, 0.01, 74), P(-0.80, 0.01, 74), P(-0.80, 0.01, ZN), P(-0.86, 0.01, ZN), 'rgba(90,96,102,0.6)');
+  /* 盲道：站台边缘内侧的黄色导盲砖条 */
+  quad(P(-0.78, 0.015, 74), P(-0.42, 0.015, 74), P(-0.42, 0.015, ZN), P(-0.78, 0.015, ZN), 'rgba(206,170,96,0.92)');
+  for (var bz = 0.6; bz < 74; bz += 0.34){
+    quad(P(-0.74, 0.018, bz), P(-0.46, 0.018, bz), P(-0.46, 0.018, bz + 0.16), P(-0.74, 0.018, bz + 0.16), 'rgba(178,144,74,0.85)');
+  }
+
+  /* 右墙 */
+  quad(P(5.0, 0, 74), P(5.0, 4.9, 74), P(5.0, 4.9, ZN), P(5.0, 0, ZN), 'rgba(198,208,216,0.95)');
+  var wallG = g.createLinearGradient(0, J.vy, 0, R.y + R.h);
+  wallG.addColorStop(0, 'rgba(255,255,255,0.10)');
+  wallG.addColorStop(1, 'rgba(0,0,0,0.18)');
+  quad(P(5.0, 0, 74), P(5.0, 4.9, 74), P(5.0, 4.9, ZN), P(5.0, 0, ZN), wallG);
+  g.strokeStyle = 'rgba(140,155,168,0.32)';
+  for (var y = 0.35; y < 4.9; y += 0.42){
+    var w1 = P(5.0, y, ZN), w2 = P(5.0, y, 74);
+    g.beginPath(); g.moveTo(w1[0], w1[1]); g.lineTo(w2[0], w2[1]); g.stroke();
+  }
+  var lampZ = [3.4, 6.2, 10, 15.5, 23, 32];
+  for (var li = 0; li < lampZ.length; li++){
+    var lz = lampZ[li];
+    quad(P(4.96, 3.90, lz + 1.4), P(4.96, 3.90, lz), P(4.96, 4.34, lz), P(4.96, 4.34, lz + 1.4), 'rgba(255,252,242,0.95)');
+  }
+
+  /* 轨行区侧墙（近段，透过屏蔽门玻璃看到的是灰蓝墙面而不是纯黑） */
+  quad(P(-5.0, 0, 30), P(-5.0, 3.10, 30), P(-5.0, 3.10, ZN), P(-5.0, 0, ZN), 'rgba(74,84,96,0.96)');
+  quad(P(-5.0, 3.10, 30), P(-5.0, 4.90, 30), P(-5.0, 4.90, ZN), P(-5.0, 3.10, ZN), 'rgba(40,48,58,0.96)');
+  for (var tz = 1.6; tz < 30; tz += 7.5){
+    quad(P(-4.98, 2.60, tz), P(-4.98, 2.86, tz), P(-4.98, 2.86, tz + 0.5), P(-4.98, 2.60, tz + 0.5), 'rgba(236,236,224,0.85)');
+  }
+  /* 轨道 */
+  quad(P(-5.0, 0, 74), P(-1.05, 0, 74), P(-1.05, 0, ZN), P(-5.0, 0, ZN), '#2f363e');
+  g.strokeStyle = 'rgba(150,162,175,0.5)';
+  g.lineWidth = 1.6;
+  var railX = [-4.75, -2.85];
+  for (var ri = 0; ri < railX.length; ri++){
+    var r1 = P(railX[ri], 0.12, 0.6), r2 = P(railX[ri], 0.12, 70);
+    g.beginPath(); g.moveTo(r1[0], r1[1]); g.lineTo(r2[0], r2[1]); g.stroke();
+  }
+
+  /* 近端轨道柔光 */
+  var nearLights = [[-2.6, 0.5, 4.6, 0.62, 0.42], [-3.3, 1.0, 7.6, 0.50, 0.30]];
+  for (var nl = 0; nl < nearLights.length; nl++){
+    var nlz = nearLights[nl];
+    var nlv = P(nlz[0], nlz[1], nlz[2]);
+    var nlg = g.createRadialGradient(nlv[0], nlv[1], 0, nlv[0], nlv[1], R.w * nlz[3]);
+    nlg.addColorStop(0, 'rgba(196,212,228,' + nlz[4] + ')');
+    nlg.addColorStop(1, 'rgba(196,212,228,0)');
+    g.fillStyle = nlg;
+    g.beginPath(); g.arc(nlv[0], nlv[1], R.w * nlz[3], 0, 6.2832); g.fill();
+  }
+
+  /* 站台上方白色瓷砖吊顶 */
+  for (var cz = 0.4; cz < 74; cz += 1.40){
+    var cz2 = Math.min(cz + 1.40, 74);
+    for (var cx = -1.05; cx < 4.99; cx += 1.05){
+      var cx2 = Math.min(cx + 1.05, 5.0);
+      var lum = 200 + ((Math.round(cz / 1.4) + Math.round(cx / 1.05)) % 2 ? -7 : 0) - Math.min(22, cz * 0.32);
+      quad(P(cx, 4.86, cz2), P(cx2, 4.86, cz2), P(cx2, 4.86, cz), P(cx, 4.86, cz),
+           'rgba(' + lum + ',' + (lum + 7) + ',' + (lum + 13) + ',0.96)', 'rgba(150,160,170,0.45)', 1);
+    }
+  }
+
+  /* 站名牌 + 长椅 */
+  for (var bn = 0; bn < 2; bn++){
+    var bz = 20 + bn * 14, btop = 0.45;
+    quad(P(3.6, btop, bz), P(4.6, btop, bz), P(4.6, btop, bz + 2.4), P(3.6, btop, bz + 2.4), 'rgba(58,66,74,0.85)');
+    quad(P(3.6, btop, bz), P(4.6, btop, bz), P(4.6, btop + 0.08, bz), P(3.6, btop + 0.08, bz), 'rgba(120,130,140,0.6)');
+    quad(P(3.65, 0, bz + 0.1), P(3.65, btop, bz + 0.1), P(3.65, btop, bz + 0.25), P(3.65, 0, bz + 0.25), 'rgba(40,46,52,0.9)');
+    quad(P(4.55, 0, bz + 0.1), P(4.55, btop, bz + 0.1), P(4.55, btop, bz + 0.25), P(4.55, 0, bz + 0.25), 'rgba(40,46,52,0.9)');
+  }
+
+  /* 远端挡墙：整面白瓷砖（列车从这面墙后面驶入/驶出） */
+  quad(P(-7.2, 0, 72.0), P(-1.05, 0, 72.0), P(-1.05, 4.9, 72.0), P(-7.2, 4.9, 72.0), 'rgba(9,12,17,0.95)');
+  for (var ew = -1.05; ew < 5.0; ew += 1.10){
+    var ew2 = Math.min(ew + 1.10, 5.0);
+    for (var ey = 0; ey < 4.9; ey += 0.30){
+      var ey2 = Math.min(ey + 0.30, 4.9);
+      var el = 198 + ((Math.round(ew / 1.1) + Math.round(ey / 0.3)) % 2 ? -8 : 0);
+      quad(P(ew, ey, 72.0), P(ew2, ey, 72.0), P(ew2, ey2, 72.0), P(ew, ey2, 72.0),
+           'rgb(' + el + ',' + (el + 7) + ',' + (el + 13) + ')', 'rgba(150,160,170,0.5)', 1);
+    }
+  }
+
+
+  g.restore();
+}
+
+/* 静态前景层：屏蔽门框、固定玻璃（盖在列车前面） */
+var COVER_SD = { X: -1.00, Z0: 6, PITCH: 6.0, APER: 1.6, N: 11, TOP: 2.40 };
+
+function coverPaintFG(g, R, J){
+  var P = J.P, poly = J.poly, quad = J.quad;
+  var S = COVER_SD;
+  g.save();
+  g.beginPath(); g.rect(R.x, R.y, R.w, R.h); g.clip();
+  /* 顶梁 / 底槛 */
+  poly([P(S.X, S.TOP, S.Z0), P(S.X, S.TOP + 0.22, S.Z0), P(S.X, S.TOP + 0.22, S.Z0 + S.N * S.PITCH), P(S.X, S.TOP, S.Z0 + S.N * S.PITCH)], '#0c0f13');
+  poly([P(S.X, 0, S.Z0), P(S.X, 0.16, S.Z0), P(S.X, 0.16, S.Z0 + S.N * S.PITCH), P(S.X, 0, S.Z0 + S.N * S.PITCH)], '#12161b');
+  var ZEND = S.Z0 + S.N * S.PITCH;
+  for (var sd = 0; sd < S.N; sd++){
+    var gz = S.Z0 + sd * S.PITCH;
+    var gA = gz, gB = gz + S.APER, gC = gz + S.PITCH;
+    if (sd === 0){
+      poly([P(S.X, 0.16, gz), P(S.X, S.TOP, gz), P(S.X, S.TOP, gC), P(S.X, 0.16, gC)], 'rgba(198,216,234,0.30)', '#0a0c10', 1.2);
+      poly([P(S.X + 0.002, 0.35, gz + 0.5), P(S.X + 0.002, 2.32, gz + 1.6), P(S.X + 0.002, 2.32, gz + 2.9), P(S.X + 0.002, 0.35, gz + 1.8)], 'rgba(242,249,255,0.14)');
+      poly([P(S.X + 0.002, 0.35, gz + 3.2), P(S.X + 0.002, 2.32, gz + 4.3), P(S.X + 0.002, 2.32, gz + 5.2), P(S.X + 0.002, 0.35, gz + 4.1)], 'rgba(242,249,255,0.09)');
+      poly([P(S.X + 0.002, 0.9, gz + 1.1), P(S.X + 0.002, 1.95, gz + 2.0), P(S.X + 0.002, 1.95, gz + 2.2), P(S.X + 0.002, 1.0, gz + 1.3)], 'rgba(226,240,252,0.05)');
+      poly([P(S.X, 0.16, gz), P(S.X, S.TOP, gz), P(S.X, S.TOP, gz + 0.14), P(S.X, 0.16, gz + 0.14)], '#0a0c10');
+      poly([P(S.X, 0.16, gC - 0.14), P(S.X, S.TOP, gC - 0.14), P(S.X, S.TOP, gC), P(S.X, 0.16, gC)], '#0a0c10');
+      continue;
+    }
+    /* 固定玻璃 */
+    var gAlpha = 0.13;
+    var gStroke = '#0a0c10';
+    poly([P(S.X, 0.16, gB), P(S.X, S.TOP, gB), P(S.X, S.TOP, gC), P(S.X, 0.16, gC)], 'rgba(190,212,234,' + gAlpha.toFixed(3) + ')', gStroke, 1.2);
+    poly([P(S.X + 0.002, 0.9, gB + 0.35), P(S.X + 0.002, 1.9, gB + 0.95), P(S.X + 0.002, 1.9, gB + 1.12), P(S.X + 0.002, 1.0, gB + 0.55)], 'rgba(226,240,252,0.05)');
+    for (var fr = 0; fr < 2; fr++){
+      var fz = gB + (S.PITCH - S.APER) * (fr / 1);
+      poly([P(S.X, 0.16, fz), P(S.X, S.TOP, fz), P(S.X, S.TOP, fz + 0.07), P(S.X, 0.16, fz + 0.07)], '#0a0c10');
+    }
+    /* 门柱 */
+    var postC = '#0a0c10';
+    poly([P(S.X, 0.16, gA), P(S.X, S.TOP, gA), P(S.X, S.TOP, gA + 0.14), P(S.X, 0.16, gA + 0.14)], postC);
+    poly([P(S.X, 0.16, gB - 0.14), P(S.X, S.TOP, gB - 0.14), P(S.X, S.TOP, gB), P(S.X, 0.16, gB)], postC);
+  }
+  /* 尽头封边（与前门柱同粗细） */
+  poly([P(S.X, 0.16, ZEND), P(S.X, S.TOP, ZEND), P(S.X, S.TOP, ZEND + 0.05), P(S.X, 0.16, ZEND + 0.05)], '#0a0c10');
+  /* 车头前方那段近端：整面白瓷砖填实 */
+  coverTiles(P, quad, S.X - 0.02, 0.5, 5.96, 0.06, 2.58);
+  /* 远处空气雾（淡化尽头密集的门框，不让它们糊成一整块黑） */
+  var hz = g.createRadialGradient(J.vx, J.vy - R.h * 0.05, R.w * 0.04, J.vx, J.vy - R.h * 0.05, R.w * 0.55);
+  hz.addColorStop(0, 'rgba(228,238,248,0.46)');
+  hz.addColorStop(0.45, 'rgba(228,238,248,0.18)');
+  hz.addColorStop(1, 'rgba(228,238,248,0)');
+  g.fillStyle = hz; g.fillRect(R.x, R.y, R.w, R.h);
+  /* 门上方的白瓷砖墙（最上层，压住列车上部） */
+  coverTiles(P, quad, S.X - 0.02, 0.4, 74, 2.58, 4.86);
+
+  g.restore();
+}
+
+/* 缓存 */
+var covCache = { key: '', bg: null, fg: null };
+function coverEnsure(R){
+  var key = Math.round(R.w) + 'x' + Math.round(R.h) + '@' + dpr;
+  if (covCache.key === key) return covCache;
+  covCache.key = key;
+  var pw = Math.max(1, Math.round(R.w * dpr)), ph = Math.max(1, Math.round(R.h * dpr));
+  var bg = document.createElement('canvas'); bg.width = pw; bg.height = ph;
+  var fg = document.createElement('canvas'); fg.width = pw; fg.height = ph;
+  var gb = bg.getContext('2d');
+  gb.setTransform(dpr, 0, 0, dpr, -R.x * dpr, -R.y * dpr);
+  coverPaintBG(gb, R, coverProj(gb, R));
+  var gf = fg.getContext('2d');
+  gf.setTransform(dpr, 0, 0, dpr, -R.x * dpr, -R.y * dpr);
+  coverPaintFG(gf, R, coverProj(gf, R));
+  covCache.bg = bg; covCache.fg = fg;
+  return covCache;
+}
+
+/* 柔光贴图（避免每帧新建 radialGradient） */
+var covGlowCache = {};
+function coverGlow(color){
+  if (covGlowCache[color]) return covGlowCache[color];
+  var c = document.createElement('canvas'); c.width = c.height = 64;
+  var g = c.getContext('2d');
+  var rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  rg.addColorStop(0, color);
+  rg.addColorStop(0.4, color.replace(/0\.\d+\)/, '0.35)'));
+  rg.addColorStop(1, color.replace(/0\.\d+\)/, '0)'));
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 64, 64);
+  covGlowCache[color] = c;
+  return c;
+}
+
+function drawCoverStation(ts){
+  var R = coverGeom();
+  if (R.w < 60 || R.h < 60) return;
+  var C = coverEnsure(R);
+  var J = coverProj(ctx, R);
+  var P = J.P, poly = J.poly;
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(R.x, R.y, R.w, R.h); ctx.clip();
+  ctx.drawImage(C.bg, R.x, R.y, R.w, R.h);
+
+  /* ---------- 列车（整体约为原来的 3/4） ---------- */
+  var T = (ts / 1000) % COVER_CYCLE;
+  var zf = coverTrainZ(T);
+  var dp = coverDoorP(T);
+  var LEN = 33.6, zCab = zf + 0.60, zEnd = zf + LEN, DW = 1.92;
+  var trA = 1;
+  var BY = 0.18, BYF = 1.36, BYW0 = 2.10, BYW1 = 2.34, BYR = 2.46, BYT = 2.56;
+  var BXL = -3.12, BXR = -1.07, BXS = -1.11;
+
+  if (zEnd > 0.2){
+    ctx.globalAlpha = trA;
+    var zS = Math.max(zf, 0.2);
+    var topNear = Math.max(zCab, zS);
+
+    /* 车下阴影 */
+    poly([P(-3.22, 0.02, zS), P(-1.03, 0.02, zS), P(-1.03, 0.02, Math.max(zEnd, 1.2)), P(-3.22, 0.02, Math.max(zEnd, 1.2))], 'rgba(10,14,18,0.40)');
+
+    /* 车身侧影 */
+    var sPts;
+    if (zf > 0.7){
+      sPts = [P(BXS, BY, zS), P(BXS, BYF, zS), P(BXS, BYR, topNear),
+              P(BXS, BYT, topNear + 0.70), P(BXS, BYT, zEnd), P(BXS, BY, zEnd)];
+    } else {
+      sPts = [P(BXS, BY, zS), P(BXS, BYT, Math.max(topNear, zS)), P(BXS, BYT, zEnd), P(BXS, BY, zEnd)];
+    }
+    var bodyG = ctx.createLinearGradient(0, P(BXS, BYT, 9)[1], 0, P(BXS, BY, 9)[1]);
+    bodyG.addColorStop(0, '#f8fbfe');
+    bodyG.addColorStop(0.42, '#e7eef5');
+    bodyG.addColorStop(1, '#aab5c0');
+    poly(sPts, bodyG, 'rgba(56,70,84,0.85)', 1);
+
+    /* 车顶压边 */
+    poly([P(BXS, BYR - 0.06, Math.max(topNear, zS)), P(BXS, BYT, Math.max(topNear, zS)),
+          P(BXS, BYT, zEnd), P(BXS, BYR - 0.06, zEnd)], 'rgba(96,110,126,0.8)');
+    /* 窗带 */
+    poly([P(BXS - 0.01, BYW0, Math.max(topNear, zS)), P(BXS - 0.01, BYW1, Math.max(topNear, zS)),
+          P(BXS - 0.01, BYW1, zEnd), P(BXS - 0.01, BYW0, zEnd)], 'rgba(32,44,56,0.92)');
+    poly([P(BXS - 0.015, BYW1 - 0.12, Math.max(topNear, zS)), P(BXS - 0.015, BYW1, Math.max(topNear, zS)),
+          P(BXS - 0.015, BYW1, zEnd), P(BXS - 0.015, BYW1 - 0.12, zEnd)], 'rgba(160,198,226,0.16)');
+    /* 蓝色腰线 */
+    poly([P(BXS - 0.01, 0.68, Math.max(topNear, zS)), P(BXS - 0.01, 0.88, Math.max(topNear, zS)),
+          P(BXS - 0.01, 0.88, zEnd), P(BXS - 0.01, 0.68, zEnd)], 'rgba(34,102,166,0.95)');
+
+    /* 车门（双扇滑门） */
+    for (var d = 0; d < 5; d++){
+      var zd = zf + 6.0 + d * 6.0;
+      if (zd + DW < 0.3) continue;
+      var zA = Math.max(zd, 0.3), zB = zd + DW;
+      poly([P(BXS - 0.02, 0.22, zA), P(BXS - 0.02, 2.06, zA), P(BXS - 0.02, 2.06, zB), P(BXS - 0.02, 0.22, zB)], 'rgba(20,26,34,0.96)');
+      poly([P(BXS - 0.024, 1.46, zA), P(BXS - 0.024, 1.98, zA), P(BXS - 0.024, 1.98, zB), P(BXS - 0.024, 1.46, zB)], 'rgba(226,236,244,0.42)');
+      var sl = (DW / 2) * dp;
+      var leaves = [[zd - sl, zd + DW / 2 - sl], [zd + DW / 2 + sl, zd + DW + sl]];
+      for (var lf = 0; lf < 2; lf++){
+        var l1 = Math.max(leaves[lf][0], 0.3), l2 = leaves[lf][1];
+        if (l2 <= l1 + 0.02) continue;
+        poly([P(BXS - 0.03, 0.24, l1), P(BXS - 0.03, 2.04, l1), P(BXS - 0.03, 2.04, l2), P(BXS - 0.03, 0.24, l2)], 'rgb(208,218,228)', 'rgba(68,84,100,0.75)', 0.8);
+        poly([P(BXS - 0.034, 1.42, l1 + 0.05), P(BXS - 0.034, 1.98, l1 + 0.05), P(BXS - 0.034, 1.98, l2 - 0.05), P(BXS - 0.034, 1.42, l2 - 0.05)], 'rgba(38,50,62,0.72)');
+      }
+    }
+
+    /* 车头 */
+    if (zf > 0.7){
+      /* 正面下裙 */
+      poly([P(BXL, BY, zf), P(BXR, BY, zf), P(BXR, BYF, zf), P(BXL, BYF, zf)], '#eaf1f7', 'rgba(56,70,84,0.85)', 1);
+      /* 大幅斜置挡风玻璃（比之前更大） */
+      poly([P(BXL, BYF, zf), P(BXR, BYF, zf), P(BXR, BYR, zCab), P(BXL, BYR, zCab)], 'rgba(22,34,46,0.97)', 'rgba(150,172,192,0.8)', 1.4);
+      poly([P(BXL + 0.14, BYF + 0.16, zf + 0.10), P(BXR - 0.20, BYF + 0.16, zf + 0.10),
+            P(BXR - 0.20, BYR - 0.14, zCab - 0.06), P(BXL + 0.14, BYR - 0.14, zCab - 0.06)], 'rgba(176,206,232,0.24)');
+      poly([P(BXL + 0.42, BYF + 0.30, zf + 0.14), P(BXR - 0.75, BYF + 0.30, zf + 0.14),
+            P(BXR - 0.75, BYR - 0.24, zCab - 0.10), P(BXL + 0.42, BYR - 0.24, zCab - 0.10)], 'rgba(226,240,252,0.14)');
+      /* 车顶斜面 */
+      poly([P(BXL, BYR, zCab), P(BXR, BYR, zCab), P(BXR, BYT, zCab + 0.70), P(BXL, BYT, zCab + 0.70)], 'rgba(200,208,216,0.92)', 'rgba(90,104,120,0.5)', 1);
+      /* 前脸腰线 */
+      poly([P(BXL, 0.66, zf), P(BXR, 0.66, zf), P(BXR, 0.88, zf), P(BXL, 0.88, zf)], 'rgba(34,102,166,0.92)');
+      poly([P(BXL, BY, zf), P(BXR, BY, zf), P(BXR, 0.40, zf), P(BXL, 0.40, zf)], 'rgba(126,138,150,0.42)');
+      /* 车灯（最左、最右） */
+      var lights = [P(BXL + 0.30, 0.62, zf), P(BXR - 0.30, 0.62, zf)];
+      var gs = coverGlow('rgba(255,238,190,0.9)');
+      for (var k = 0; k < 2; k++){
+        ctx.fillStyle = 'rgba(255,250,232,0.98)';
+        ctx.beginPath(); ctx.arc(lights[k][0], lights[k][1], Math.max(1.4, R.w * 0.009), 0, 6.2832); ctx.fill();
+        var gr = R.w * 0.17;
+        ctx.globalAlpha = trA * 0.8;
+        ctx.drawImage(gs, lights[k][0] - gr / 2, lights[k][1] - gr / 2, gr, gr);
+        ctx.globalAlpha = trA;
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------- 屏蔽门（前景静态层） ---------- */
+  ctx.drawImage(C.fg, R.x, R.y, R.w, R.h);
+
+  /* ---------- 双开滑门 + 指示灯 ---------- */
+  var S = COVER_SD;
+  var gGreen = coverGlow('rgba(120,255,180,0.85)');
+  var gRed = coverGlow('rgba(255,110,90,0.85)');
+  /* 指示灯状态：开关门过程中闪烁，开到位常亮，关好后熄灭 */
+  var sdClosing = (T >= 9.45 && T < 11.55);
+  var sdMoving = (dp > 0.03 && dp < 0.965);
+  var sdBlinkOn = ((ts % 420) < 210);
+  var sdOnColor = sdClosing ? 'rgba(232,86,68,0.97)' : 'rgba(74,226,146,0.97)';
+  var sdOffColor = 'rgba(52,60,70,0.9)';
+  var sdColor, sdLit;
+  if (sdMoving){ sdColor = sdBlinkOn ? sdOnColor : sdOffColor; sdLit = sdBlinkOn; }
+  else if (dp >= 0.965){ sdColor = 'rgba(74,226,146,0.97)'; sdLit = true; }
+  else { sdColor = sdOffColor; sdLit = false; }
+  for (var sd2 = 1; sd2 < S.N; sd2++){
+    var gz2 = S.Z0 + sd2 * S.PITCH;
+    var gA2 = gz2, gB2 = gz2 + S.APER;
+    var slide = 0.8 * dp;
+    /* 左扇向 -Z 滑，右扇向 +Z 滑 */
+    var farBay = gz2 > 45;
+    var leafFill = 'rgba(150,182,208,' + (0.30 - 0.10 * dp) + ')';
+    var leafStroke = '#0a0c10';
+    poly([P(S.X + 0.004, 0.18, gA2 - slide), P(S.X + 0.004, S.TOP, gA2 - slide),
+          P(S.X + 0.004, S.TOP, gA2 + 0.8 - slide), P(S.X + 0.004, 0.18, gA2 + 0.8 - slide)],
+         leafFill, leafStroke, 1.2);
+    poly([P(S.X + 0.004, 0.18, gA2 + 0.8 + slide), P(S.X + 0.004, S.TOP, gA2 + 0.8 + slide),
+          P(S.X + 0.004, S.TOP, gB2 + slide), P(S.X + 0.004, 0.18, gB2 + slide)],
+         leafFill, leafStroke, 1.2);
+    /* 指示灯 */
+    var lp = P(S.X, S.TOP + 0.29, (gA2 + gB2) / 2);
+    poly([P(S.X, S.TOP + 0.16, gA2 + 0.55), P(S.X, S.TOP + 0.16, gB2 - 0.55),
+          P(S.X, S.TOP + 0.30, gB2 - 0.55), P(S.X, S.TOP + 0.30, gA2 + 0.55)],
+         sdColor);
+    if (sdLit){
+      var gl = sdClosing ? gRed : gGreen;
+      var gr2 = Math.max(5, R.w * 0.05);
+      ctx.globalAlpha = 0.40;
+      ctx.drawImage(gl, lp[0] - gr2 / 2, lp[1] - gr2 / 2, gr2, gr2);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /* 压暗 */
+  ctx.fillStyle = 'rgba(8,12,18,0.16)';
+  ctx.fillRect(R.x, R.y, R.w, R.h);
+  var vg = ctx.createLinearGradient(0, R.y, 0, R.y + R.h);
+  vg.addColorStop(0, 'rgba(4,6,9,0.52)');
+  vg.addColorStop(0.25, 'rgba(4,6,9,0)');
+  vg.addColorStop(0.75, 'rgba(4,6,9,0)');
+  vg.addColorStop(1, 'rgba(4,6,9,0.66)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(R.x, R.y, R.w, R.h);
+  var vh = ctx.createLinearGradient(R.x, 0, R.x + R.w * 0.22, 0);
+  vh.addColorStop(0, 'rgba(4,6,9,0.50)');
+  vh.addColorStop(1, 'rgba(4,6,9,0)');
+  ctx.fillStyle = vh;
+  ctx.fillRect(R.x, R.y, R.w * 0.22, R.h);
+
+  ctx.restore();
+}
+
+function drawMenu(ts){
+  drawMenuBg();
+  drawCoverStation(ts);
+  ctx.save();
+  ctx.scale(MENU_SCALE, MENU_SCALE);
+  txt('地铁驾驶模拟器', gW * 0.09, gH * 0.315, gH * 0.145, '#eef5ff', 'left', 800);
+
+  var M = menuGeom();
+  drawButton(M.start, '开始游戏', 'primary', ts);
+  drawButton(M.quit, '退出游戏', 'ghost', ts);
+  drawButton(M.about, '关于', 'ghost', ts);
+
+  txt('v1.0.0', gW * 0.09, gH * 0.958, gH * 0.032, 'rgba(150,180,210,0.45)', 'left', 500);
+  ctx.restore();
+}
+
+/* 关于页的正文排版（按宽度折行，结果缓存） */
+/* ============================================================
+   选城市 / 线路图
+   ============================================================ */
+function selectGeom(){
+  var w = Math.min(gW * 0.34, gH * 1.9), h = gH * 0.122, gap = gH * 0.036;
+  var x = gW * 0.09, y0 = gH * 0.395;
+  var cards = [];
+  for (var i = 0; i < 3; i++) cards.push({ x: x, y: y0 + i * (h + gap), w: w, h: h });
+  return { cards: cards, back: { x: x, y: y0 + 3 * (h + gap) + gH * 0.005, w: w * 0.40, h: gH * 0.072 } };
+}
+function drawSelect(ts){
+  drawMenuBg();
+  drawCoverStation(ts);
+  ctx.save();
+  ctx.scale(MENU_SCALE, MENU_SCALE);
+  txt('请选择城市', gW * 0.09, gH * 0.335, gH * 0.112, '#eef5ff', 'left', 800);
+  var G = selectGeom();
+  for (var i = 0; i < 3; i++){
+    var r = G.cards[i], key = CITY_KEYS[i];
+    rr(r.x, r.y, r.w, r.h, r.h * 0.22);
+    var g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+    g.addColorStop(0, 'rgba(34,48,64,0.95)');
+    g.addColorStop(1, 'rgba(17,26,36,0.95)');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(140,180,215,0.34)'; ctx.lineWidth = 1.4; ctx.stroke();
+    txt(key, r.x + r.w * 0.055, r.y + r.h * 0.39, r.h * 0.55, '#e9f4ff', 'left', 800);
+    txt(CITIES[key].desc, r.x + r.w * 0.055, r.y + r.h * 0.78, r.h * 0.31, 'rgba(152,186,215,0.9)', 'left', 500);
+  }
+  drawButton(G.back, '返回', 'ghost', ts);
+  ctx.restore();
+}
+
+function routeGeom(){
+  var w = Math.min(gW * 0.36, gH * 2.0);
+  var x = gW * 0.09, y0 = gH * 0.285, step = gH * 0.098;
+  var rows = [];
+  for (var i = 0; i < 6; i++) rows.push({ x: x, y: y0 + i * step, w: w, h: gH * 0.078 });
+  var by = y0 + 6 * step + gH * 0.012;
+  return { rows: rows, lineX: x + w * 0.055,
+           go: { x: x, y: by, w: w * 0.55, h: gH * 0.082 },
+           back: { x: x + w * 0.55 + w * 0.05, y: by, w: w * 0.40, h: gH * 0.082 } };
+}
+function drawRoute(ts){
+  drawMenuBg();
+  drawCoverStation(ts);
+  ctx.save();
+  ctx.scale(MENU_SCALE, MENU_SCALE);
+  var c = game.pickCity || '北京';
+  var C = CITIES[c];
+  txt(c + ' · 线路图', gW * 0.09, gH * 0.235, gH * 0.105, '#eef5ff', 'left', 800);
+  var G = routeGeom();
+  /* 连接线 */
+  var ly0 = G.rows[0].y + G.rows[0].h * 0.5, ly1 = G.rows[5].y + G.rows[5].h * 0.5;
+  ctx.strokeStyle = 'rgba(120,160,200,0.45)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(G.lineX, ly0); ctx.lineTo(G.lineX, ly1); ctx.stroke();
+  for (var i = 0; i < 6; i++){
+    var r = G.rows[i], over = C.env[i];
+    var cy2 = r.y + r.h * 0.5;
+    /* 站点圆点 */
+    ctx.beginPath();
+    ctx.arc(G.lineX, cy2, r.h * 0.28, 0, 6.2832);
+    ctx.fillStyle = over ? '#ffcf63' : '#63d7ff';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240,250,255,0.75)';
+    ctx.lineWidth = 1.5; ctx.stroke();
+    /* 站名 */
+    txt((i + 1) + '. ' + C.names[i], G.lineX + r.h * 0.55, cy2, r.h * 0.70, '#e6f2fb', 'left', 700);
+    /* 地上/地下标签 */
+    var tagW = r.h * 1.10, tagX = r.x + r.w - tagW;
+    rr(tagX, cy2 - r.h * 0.26, tagW, r.h * 0.52, r.h * 0.16);
+    ctx.fillStyle = over ? 'rgba(120,90,30,0.85)' : 'rgba(24,60,88,0.85)';
+    ctx.fill();
+    ctx.strokeStyle = over ? 'rgba(255,214,140,0.55)' : 'rgba(120,214,255,0.5)';
+    ctx.lineWidth = 1.2; ctx.stroke();
+    txt(over ? '地上' : '地下', tagX + tagW / 2, cy2, r.h * 0.33, over ? '#ffe4a8' : '#bfeeff', 'center', 700);
+  }
+  drawButton(G.go, '开始驾驶', 'primary', ts);
+  drawButton(G.back, '返回', 'ghost', ts);
+  ctx.restore();
+}
+
+var aboutCache = { key: '', lines: [], total: 0, lineH: 0, x0: 0, top: 0, bottom: 0 };
+
+function buildAbout(width, size, lineH, parGap, x0, top, bottom){
+  var key = width.toFixed(0) + '|' + size.toFixed(1) + '|' + lineH.toFixed(1);
+  if (aboutCache.key === key) return aboutCache;
+  ctx.font = '500 ' + size.toFixed(1) + 'px ' + FONT_STACK;
+  var lines = [], cum = 0, i, j, para, ch, cur, test;
+  for (i = 0; i < ABOUT_PARAS.length; i++){
+    para = ABOUT_PARAS[i];
+    cur = '';
+    for (j = 0; j < para.length; j++){
+      ch = para.charAt(j);
+      test = cur + ch;
+      if (ctx.measureText(test).width > width && cur.length){
+        lines.push({ t: cur, y: cum }); cum += lineH; cur = ch;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur){ lines.push({ t: cur, y: cum }); cum += lineH; }
+    cum += parGap;
+  }
+  aboutCache.key = key;
+  aboutCache.lines = lines;
+  aboutCache.total = cum - parGap;
+  aboutCache.lineH = lineH;
+  aboutCache.x0 = x0; aboutCache.top = top; aboutCache.bottom = bottom;
+  return aboutCache;
+}
+
+function aboutMaxScroll(){
+  return Math.max(0, aboutCache.total - (aboutCache.bottom - aboutCache.top));
+}
+
+function drawAbout(ts){
+  drawMenuBg();
+  var size = gH * 0.045, lineH = gH * 0.074;
+  var C = buildAbout(gW * 0.78, size, lineH, lineH * 0.55,
+                     gW * 0.10, gH * 0.245, gH * 0.935);
+
+  txt(ABOUT_TITLE, gW * 0.10, gH * 0.075, gH * 0.052, '#eef5ff', 'left', 800);
+  txt('想对你说：', gW * 0.10, gH * 0.160, gH * 0.042, 'rgba(140,214,255,0.85)', 'left', 600);
+  ctx.strokeStyle = 'rgba(120,160,200,0.18)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(gW * 0.10, gH * 0.212);
+  ctx.lineTo(gW * 0.90, gH * 0.212);
+  ctx.stroke();
+
+  var B = aboutBackGeom();
+  rr(B.x, B.y, B.w, B.h, B.h * 0.5);
+  ctx.fillStyle = 'rgba(30,44,60,0.92)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(140,180,215,0.30)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  txt('‹ 返回', B.x + B.w / 2, B.y + B.h / 2, B.h * 0.44, '#d7e6f4', 'center', 700);
+
+  var top = C.top, bottom = C.bottom;
+  var maxS = aboutMaxScroll();
+  game.aboutScroll = clamp(game.aboutScroll, 0, maxS);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, top, gW, bottom - top);
+  ctx.clip();
+  ctx.font = '500 ' + size.toFixed(1) + 'px ' + FONT_STACK;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  var off = top + gH * 0.032 - game.aboutScroll;
+  for (var i = 0; i < C.lines.length; i++){
+    var ln = C.lines[i];
+    var yy = off + ln.y;
+    if (yy < top - lineH || yy > bottom + lineH) continue;
+    ctx.fillStyle = 'rgba(226,236,247,0.93)';
+    ctx.fillText(ln.t, C.x0, yy + lineH * 0.42);
+  }
+  ctx.restore();
+
+  var bg2 = ctx.createLinearGradient(0, bottom - gH * 0.07, 0, bottom);
+  bg2.addColorStop(0, 'rgba(9,12,17,0)');
+  bg2.addColorStop(1, 'rgba(9,12,17,0.95)');
+  ctx.fillStyle = bg2;
+  ctx.fillRect(0, bottom - gH * 0.07, gW, gH * 0.07);
+
+  if (maxS > 1){
+    var trackH = bottom - top;
+    var th = Math.max(gH * 0.07, trackH * trackH / C.total);
+    var ty = top + (trackH - th) * (game.aboutScroll / maxS);
+    ctx.fillStyle = 'rgba(150,190,225,0.34)';
+    rr(gW * 0.955, ty, gW * 0.007, th, gW * 0.0035);
+    ctx.fill();
+  } else {
+    txt('上下滑动查看', gW * 0.5, bottom - gH * 0.035, gH * 0.032, 'rgba(140,175,205,0.5)', 'center', 500);
+  }
+}
+
+function frame(ts){
+  if (!lastT) lastT = ts;
+  var dt = (ts - lastT) / 1000;
+  lastT = ts;
+  if (dt > 0.06) dt = 0.06;
+
+  if (++fcount % 20 === 0 && (window.innerWidth !== sw || window.innerHeight !== sh)) layout();
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (game.screen !== 'play'){
+    if (game.screen === 'about') drawAbout(ts);
+    else if (game.screen === 'select') drawSelect(ts);
+    else if (game.screen === 'route') drawRoute(ts);
+    else drawMenu(ts);
+    requestAnimationFrame(frame);
+    return;
+  }
+
+  update(dt);
+
+  cxS = gW * 0.5;
+  var bob = Math.sin(ts * 0.009) * gH * 0.003 * Math.min(1, game.v / 12);
+  cyS = baseCY + bob;
+  camOff = OFF(game.dist);
+
+  // 站台区间：从停车标向后（里程更小的一侧）延伸约一列车长，停车标就在站台末端
+  stE = game.nextStop + STOP_BACK;   // 端墙仍在停车标前方 5m，站台总长不变
+  stS = stE - PLAT_LEN;
+  var keep = [];
+  for (var pi = 0; pi < game.plats.length; pi++){
+    if (game.plats[pi].e > game.dist - 130) keep.push(game.plats[pi]);
+  }
+  game.plats = keep;
+
+  updateRain(dt);
+  drawWorld();
+  drawCockpit();
+  drawWindshieldRain();
+  drawWiperBtn();
+  drawGauge();
+  drawHUD(ts);
+  drawLever();
+
+  requestAnimationFrame(frame);
+}
+
+/* ============================================================
+   交互
+   ============================================================ */
+var dragging = false;      // 手柄
+
+function nearLever(lx, ly){
+  var G = leverGeom();
+  var pad = gH * 0.045;
+  return lx > G.x - G.w * 0.9 - pad && lx < G.x + G.w * 1.6 + pad &&
+         ly > G.y - G.knobH / 2 - pad && ly < G.y + G.h + G.knobH / 2 + pad;
+}
+
+function setFromY(ly){
+  game.notch = notchFromY(ly, leverGeom());
+}
+
+function inRect(r, p, pad){
+  pad = pad || 0;
+  return p[0] >= r.x - pad && p[0] <= r.x + r.w + pad &&
+         p[1] >= r.y - pad && p[1] <= r.y + r.h + pad;
+}
+
+var aboutDrag = false, aboutLastY = 0;
+
+window.addEventListener('pointerdown', function(e){
+  var p = toLocal(e.clientX, e.clientY);
+  if (game.screen === 'menu'){
+    var M = menuGeom();
+    var mp = [p[0] / MENU_SCALE, p[1] / MENU_SCALE];
+    if (inRect(M.start, mp, 0)){ game.screen = 'select'; lastT = 0; }
+    else if (inRect(M.about, mp, 0)){ game.aboutScroll = 0; game.screen = 'about'; }
+    e.preventDefault(); return;
+  }
+  if (game.screen === 'select'){
+    var SG = selectGeom();
+    var sp = [p[0] / MENU_SCALE, p[1] / MENU_SCALE];
+    for (var si = 0; si < 3; si++){
+      if (inRect(SG.cards[si], sp, 0)){
+        game.pickCity = CITY_KEYS[si];
+        game.screen = 'route'; lastT = 0; e.preventDefault(); return;
+      }
+    }
+    if (inRect(SG.back, sp, 0)){ game.screen = 'menu'; e.preventDefault(); return; }
+    e.preventDefault(); return;
+  }
+  if (game.screen === 'route'){
+    var RG = routeGeom();
+    var rp = [p[0] / MENU_SCALE, p[1] / MENU_SCALE];
+    if (inRect(RG.go, rp, 0)){ startCity(game.pickCity || '北京'); e.preventDefault(); return; }
+    if (inRect(RG.back, rp, 0)){ game.screen = 'select'; e.preventDefault(); return; }
+    e.preventDefault(); return;
+  }
+  if (game.screen === 'about'){
+    if (inRect(aboutBackGeom(), p, 0)){ game.screen = 'menu'; }
+    else { aboutDrag = true; aboutLastY = p[1]; }
+    e.preventDefault(); return;
+  }
+  if (inRect(wiperGeom(), p, gH * 0.012)){
+    game.wiper = !game.wiper;
+    e.preventDefault(); return;
+  }
+  var DG = doorGeom();
+  if (inRect(DG, p, gH * 0.014)){
+    doDoor(); e.preventDefault(); return;
+  }
+  if (nearLever(p[0], p[1])){
+    dragging = true;
+    setFromY(p[1]);
+    e.preventDefault();
+    return;
+  }
+  e.preventDefault();
+}, { passive: false });
+
+window.addEventListener('pointermove', function(e){
+  var p = toLocal(e.clientX, e.clientY);
+  if (aboutDrag){
+    game.aboutScroll -= (p[1] - aboutLastY);
+    aboutLastY = p[1];
+    e.preventDefault();
+    return;
+  }
+  if (!dragging) return;
+  setFromY(p[1]);
+  e.preventDefault();
+}, { passive: false });
+
+window.addEventListener('pointerup', function(){
+  dragging = false;
+  aboutDrag = false;
+});
+window.addEventListener('pointercancel', function(){ dragging = false; aboutDrag = false; });
+
+window.addEventListener('wheel', function(e){
+  if (game.screen !== 'about') return;
+  game.aboutScroll += (e.deltaY || 0);
+  e.preventDefault();
+}, { passive: false });
+
+window.addEventListener('keydown', function(e){
+  if (game.screen !== 'play') return;
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W'){
+    game.notch = snapNotch(clamp(game.notch + 5, -30, 100)); e.preventDefault();
+  } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S'){
+    game.notch = snapNotch(clamp(game.notch - 5, -30, 100)); e.preventDefault();
+  } else if (e.key === ' ' || e.key === '0'){
+    game.notch = 0; e.preventDefault();
+  } else if (e.key === 'o' || e.key === 'O'){
+    doOpenDoor(); e.preventDefault();
+  } else if (e.key === 'c' || e.key === 'C'){
+    doCloseDoor(); e.preventDefault();
+  }
+});
+
+document.addEventListener('touchmove', function(e){ e.preventDefault(); }, { passive: false });
+document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
+window.addEventListener('resize', function(){ layout(); });
+window.addEventListener('orientationchange', function(){ setTimeout(layout, 120); });
+document.addEventListener('visibilitychange', function(){ lastT = 0; });
+
+// 可选调试参数（正常游玩不需要）：#v=20&n=60&d=1200
+(function(){
+  var h = location.hash.replace('#', '');
+  if (!h) return;
+  h.split('&').forEach(function(kv){
+    var a = kv.split('='), val = parseFloat(a[1]);
+    if (isNaN(val)) return;
+    if (a[0] === 'v') game.v = val;
+    if (a[0] === 'n') game.notch = val;
+    if (a[0] === 'd') game.dist = val;
+    if (a[0] === 'st') game.stoppedAt = val > 0;
+    if (a[0] === 'dp'){ game.doorP = val; game.door = val >= 1 ? 'open' : (val > 0 ? 'opening' : 'closed'); }
+    if (a[0] === 'dw'){ game.dwell = val; game.dwellReady = val >= DOOR_WAIT; }
+    if (a[0] === 'hs') game.holdStop = val > 0;
+  });
+})();
+
+layout();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
