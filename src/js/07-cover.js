@@ -3,7 +3,7 @@
 
 var MENU_SCALE = 2 / 3;          // 开始界面整体缩到 2/3，贴左上角
 
-var COVER_CYCLE = 15.5;          // 一个循环的秒数
+var COVER_CYCLE = 19.5;          // 一个循环的秒数（开走后空 4 秒再来一趟）
 
 var CV_YAW = -0.42;              // 封面相机水平偏航
 
