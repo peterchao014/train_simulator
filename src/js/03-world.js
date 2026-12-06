@@ -292,7 +292,7 @@ function drawStation(){
   var nearA = clamp((z - 2.0) / 5, 0, 1);          // 贴近时淡出，避免大色块
 
   /* 站台末端先用隧道壁封口（凹口以上不该露出背景），再叠白色瓷砖端墙 */
-  if (nearA > 0.02){
+  if (nearA > 0.02 && !OVST){
     var capPts = [[2.45, 3.55], [3.25, 3.35], [5.60, 2.95], [5.60, 0.95],
                   [2.80, 0.95], [2.80, 0.00], [3.25, 0.00], [3.25, 0.80],
                   [3.18, 1.90], [2.95, 2.85]];
@@ -313,23 +313,44 @@ function drawStation(){
     ctx.stroke();
 
     var sh = 1 - f * 0.95;
+    var qTop = OVST ? 1.70 : 3.06, qTop2 = OVST ? 1.70 : 3.10;
     var q1 = P(2.80, 0.952, z), q2 = P(5.60, 0.952, z),
-        q3 = P(5.60, 3.06, z),  q4 = P(2.80, 3.10, z);
-    ctx.globalAlpha = nearA;
+        q3 = P(5.60, qTop, z),  q4 = P(2.80, qTop2, z);
+    ctx.globalAlpha = OVST ? nearA : nearA;
     ctx.beginPath();
     ctx.moveTo(q1[0], q1[1]); ctx.lineTo(q2[0], q2[1]);
     ctx.lineTo(q3[0], q3[1]); ctx.lineTo(q4[0], q4[1]);
     ctx.closePath();
-    ctx.fillStyle = 'rgb(' + Math.round(232 * sh) + ',' + Math.round(234 * sh) + ',' + Math.round(236 * sh) + ')';
+    if (OVST){
+      ctx.fillStyle = 'rgba(196,222,242,0.22)';
+    } else {
+      ctx.fillStyle = 'rgb(' + Math.round(232 * sh) + ',' + Math.round(234 * sh) + ',' + Math.round(236 * sh) + ')';
+    }
     ctx.fill();
+    if (OVST){
+      // 黑框：上下 + 竖框
+      ctx.fillStyle = 'rgba(12,14,18,' + (0.95 * nearA) + ')';
+      var bw = 0.075;
+      function band(x1, y1, x2, y2){
+        var b1 = P(x1, y1, z), b2 = P(x2, y1, z), b3 = P(x2, y2, z), b4 = P(x1, y2, z);
+        ctx.beginPath(); ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]);
+        ctx.lineTo(b3[0], b3[1]); ctx.lineTo(b4[0], b4[1]); ctx.closePath(); ctx.fill();
+      }
+      band(2.80, 1.70 - bw, 5.60, 1.70);
+      band(2.80, 0.952, 5.60, 0.952 + bw);
+      for (var bx2 = 2.80; bx2 <= 5.601; bx2 += 0.70) band(bx2 - 0.03, 0.952, bx2 + 0.03, 1.70);
+      for (var by2 = 0.952; by2 <= 1.701; by2 += 0.75) { /* 横向分隔 */ }
+    }
     ctx.strokeStyle = 'rgba(146,156,168,' + (0.42 * nearA * (1 - f * 0.7)) + ')';
     ctx.lineWidth = 1;
-    for (var tz = 3.5; tz <= 5.55; tz += 0.7){
+    for (var tz = 3.5; !OVST && tz <= 5.55; tz += 0.7){
       var r1 = P(tz, 0.96, z), r2 = P(tz, 3.40, z);
       ctx.beginPath(); ctx.moveTo(r1[0], r1[1]); ctx.lineTo(r2[0], r2[1]); ctx.stroke();
     }
-    var h1 = P(2.81, 1.60, z), h2 = P(5.59, 1.60, z);
-    ctx.beginPath(); ctx.moveTo(h1[0], h1[1]); ctx.lineTo(h2[0], h2[1]); ctx.stroke();
+    if (!OVST){
+      var h1 = P(2.81, 1.60, z), h2 = P(5.59, 1.60, z);
+      ctx.beginPath(); ctx.moveTo(h1[0], h1[1]); ctx.lineTo(h2[0], h2[1]); ctx.stroke();
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -533,29 +554,33 @@ function drawPlatform(){
     var sh = 1 - f * 0.95;
     quadZ(2.795, 0.00, 2.795, 0.950, z, z2, EDGE, sh * 0.9);   // 边缘立面
     quadZ(2.80, 0.952, 5.60, 0.952, z, z2, FLOOR, sh);          // 台面
-    /* 露天站的侧墙是透明玻璃（和地面屏蔽门同高），地下仍是白墙 */
-    if (OVST){
-      quad4p(P(5.598, 0.952, z), P(5.598, GWTOP, z), P(5.598, GWTOP, z2), P(5.598, 0.952, z2),
-             'rgba(202,228,246,0.30)', 1);
-    } else {
-      quadZ(5.598, 0.952, 5.598, 2.93, z, z2, WALL, sh);
-    }
+    if (!OVST) quadZ(5.598, 0.952, 5.598, 2.93, z, z2, WALL, sh);   // 白墙（地下）
     if (!OVST) quadZ(3.25, 3.35, 5.598, 2.95, z, z2, CEIL, sh * 0.94);   // 站台顶棚（地下才有）
     quadZ(2.86, 0.958, 3.24, 0.958, z, z2, YEL, sh);             // 安全线
   }
 
-  /* 玻璃墙黑框：上下横框（与地面屏蔽门同高）+ 每 2m 一根立柱（世界里程锚定） */
+  /* 露天站侧墙：按屏蔽门节距分节，每节都是黑框透明玻璃门（同一高度 1.70m） */
   if (OVST){
-    var fz1 = Math.max(zA, 0.9), fz2 = Math.min(zB, 70);
-    if (fz2 > fz1 + 0.1){
-      quadZ(5.594, GWTOP, 5.594, GWTOP + 0.14, fz1, fz2, [24, 27, 32], 1);   // 上横框
-      quadZ(5.594, 0.952, 5.594, 1.010, fz1, fz2, [24, 27, 32], 1);          // 下横框
-      var w0p = Math.ceil((game.dist + fz1) / 2.0) * 2.0;
-      for (var wp = w0p; wp <= game.dist + fz2; wp += 2.0){
-        var zz1 = wp - game.dist;
-        if (zz1 < 0.9 || zz1 > 70) continue;
-        quadZ(5.594, 0.952, 5.594, GWTOP + 0.14, zz1 - 0.055, zz1 + 0.055, [24, 27, 32], 1);
-      }
+    var GW1 = 0.952, GW2 = GWTOP, GWB = 0.075, GWC = [12, 14, 18];
+    var wpA = Math.max(zA, 0.9), wpB = Math.min(zB, 70);
+    var PWg = 2.6;
+    var wgp0 = Math.floor((game.dist + wpA) / PWg) * PWg;
+    for (var wgp = wgp0; wgp < game.dist + wpB; wgp += PWg){
+      var gza = Math.max(wgp - game.dist, wpA), gzb = Math.min(wgp + PWg - game.dist, wpB);
+      if (gzb <= gza + 0.03) continue;
+      var gf = fog((gza + gzb) * 0.5), ga = 1 - gf * 0.85;
+      // 两扇玻璃（中间一道竖框，看起来像对开门）
+      var gmid = (gza + gzb) / 2;
+      quad4p(P(5.597, GW1, gza), P(5.597, GW2, gza), P(5.597, GW2, gmid), P(5.597, GW1, gmid),
+             'rgba(196,222,242,' + (0.22 * ga).toFixed(3) + ')', 1);
+      quad4p(P(5.597, GW1, gmid), P(5.597, GW2, gmid), P(5.597, GW2, gzb), P(5.597, GW1, gzb),
+             'rgba(196,222,242,' + (0.22 * ga).toFixed(3) + ')', 1);
+      // 黑框：上、下、左、右、中
+      quadZ(5.594, GW2 - GWB, 5.594, GW2, gza, gzb, GWC, 1);
+      quadZ(5.594, GW1, 5.594, GW1 + GWB, gza, gzb, GWC, 1);
+      quadZ(5.594, GW1, 5.594, GW2, gza, gza + 0.06, GWC, 1);
+      quadZ(5.594, GW1, 5.594, GW2, gzb - 0.06, gzb, GWC, 1);
+      quadZ(5.594, GW1, 5.594, GW2, gmid - 0.045, gmid + 0.045, GWC, 1);
     }
   }
 
@@ -702,6 +727,15 @@ function drawScreenDoors(){
     var al = near * (1 - f * 0.85);
 
     // 靠近停车标的两跨不设屏蔽门：整段换成白色瓷砖墙
+    if (w >= stE - 2 * PW - 0.02 && OVST){
+      // 地面上：同样是同高黑框透明玻璃
+      plane(PX, GY1 - 0.03, GY2, z1, z2, 'rgba(196,222,242,0.20)', al, null);
+      plane(PX, GY2 - 0.075, GY2, z1, z2, '#0a0c10', al, null);
+      plane(PX, GY1 - 0.03, GY1 + 0.045, z1, z2, '#0a0c10', al, null);
+      plane(PX, GY1 - 0.03, GY2, z1, z1 + 0.09, '#0a0c10', al, null);
+      plane(PX, GY1 - 0.03, GY2, (z1 + z2) / 2 - 0.045, (z1 + z2) / 2 + 0.045, '#0a0c10', al, null);
+      continue;
+    }
     if (w >= stE - 2 * PW - 0.02){
       var tw = mix([233, 235, 237], WALL_F, f);
       plane(PX, GY1 - 0.06, TOPW, z1, z2, tw, al, null);
@@ -719,10 +753,10 @@ function drawScreenDoors(){
       continue;
     }
 
-    // 顶梁（黑色钢框）
-    plane(PX, RY1, RY2, z1, z2, '#0a0c10', al, 'rgba(120,138,158,0.22)');
+    // 顶梁（黑色钢框）：地面上不要这根横杆，高度就停在门顶
+    if (!OVST) plane(PX, RY1, RY2, z1, z2, '#0a0c10', al, 'rgba(120,138,158,0.22)');
     // 立柱
-    plane(PX, GY1 - 0.03, RY2, z1, z1 + 0.09, '#0a0c10', al, null);
+    plane(PX, GY1 - 0.03, OVST ? GY2 : RY2, z1, z1 + 0.09, '#0a0c10', al, null);
 
     // 门头上方的白色瓷砖封板：一直封到站台顶棚，填满缝隙
     if (!OVST){
