@@ -32,16 +32,33 @@ function drawOutdoor(over){
   ctx.fillStyle = hz;
   ctx.fillRect(0, hy, gW, gH - hy);
 
-  /* 高架桥桥面：白色砖瓦铺满，一直铺到两侧栏杆（按距离分段压深，避免一片死白） */
-  var DZS = [2, 3, 4.2, 5.8, 7.8, 10.5, 14, 19, 25, 33, 43, 56, 72, 96];
-  for (var dz2 = 0; dz2 < DZS.length - 1; dz2++){
-    var sd2 = 1 - fog((DZS[dz2] + DZS[dz2 + 1]) * 0.5) * (rainy ? 0.72 : 0.58);
-    var br = [233, 235, 238];
-    if (rainy) br = [212, 216, 221];
-    var col2 = 'rgb(' + Math.round(br[0] * sd2) + ',' + Math.round(br[1] * sd2) + ',' + Math.round(br[2] * sd2) + ')';
-    quad4p(P(-5.15, 0.0, DZS[dz2]), P(-5.15, 0.0, DZS[dz2 + 1]),
-           P(5.0, 0.0, DZS[dz2 + 1]), P(5.0, 0.0, DZS[dz2]), col2, 1);
+  /* 高架桥桥面：整片白色砖瓦 + 一条连续渐变（不再按段切线，避免出现分割线） */
+  var DZ0 = 2.0, DZ1 = 96;
+  var dA = P(-5.15, 0.0, DZ0), dB = P(-5.15, 0.0, DZ1),
+      dC = P(5.0, 0.0, DZ1), dc = P(5.0, 0.0, DZ0);
+  quad4p(dA, dB, dC, dc, rainy ? 'rgb(212,216,221)' : 'rgb(234,236,239)', 1);
+  var gFar = dB[1], gNear = dA[1];
+  if (gNear > gFar + 1){
+    var dg = ctx.createLinearGradient(0, gFar, 0, gNear);
+    if (rainy){
+      dg.addColorStop(0, 'rgba(44,54,64,0.66)');     // 远端最暗
+      dg.addColorStop(0.45, 'rgba(48,58,68,0.34)');
+      dg.addColorStop(1, 'rgba(52,62,72,0.03)');     // 近端（车前）最亮
+    } else {
+      dg.addColorStop(0, 'rgba(118,138,156,0.09)');
+      dg.addColorStop(1, 'rgba(118,138,156,0.00)');  // 白天整条车道都亮
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(dA[0], dA[1]); ctx.lineTo(dB[0], dB[1]);
+    ctx.lineTo(dC[0], dC[1]); ctx.lineTo(dc[0], dc[1]);
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = dg;
+    ctx.fillRect(0, 0, gW, gH);
+    ctx.restore();
   }
+
   /* 砖缝：纵向按 x 定，横向按世界里程定，随车滚动 */
   var DKI = rainy ? 0.34 : 0.26;
   for (var bxp = -4.55; bxp <= 4.5; bxp += 1.15){
