@@ -890,7 +890,10 @@ function drawPlatCapStart(){
   var a = clamp((z - 0.8) / 2.2, 0, 1);
   if (a < 0.03) return;
   var sh = 1 - f * 0.95;
-  var pts = [[2.80, 0.95], [5.60, 0.95], [5.60, 2.95], [3.25, 3.35], [2.80, 3.30]];
+  /* 地面上：入口端面改成与屏蔽门同高的黑框透明玻璃，不再是白墙 */
+  var topY = OVST ? 1.70 : 2.95, topY2 = OVST ? 1.70 : 3.30;
+  var pts = OVST ? [[2.80, 0.95], [5.60, 0.95], [5.60, topY], [2.80, topY2]]
+                 : [[2.80, 0.95], [5.60, 0.95], [5.60, 2.95], [3.25, 3.35], [2.80, 3.30]];
   ctx.globalAlpha = a;
   ctx.beginPath();
   var q = P(pts[0][0], pts[0][1], z);
@@ -900,8 +903,26 @@ function drawPlatCapStart(){
     ctx.lineTo(q[0], q[1]);
   }
   ctx.closePath();
-  ctx.fillStyle = 'rgb(' + Math.round(226 * sh) + ',' + Math.round(228 * sh) + ',' + Math.round(231 * sh) + ')';
+  ctx.fillStyle = OVST ? 'rgba(198,224,244,0.22)'
+                       : 'rgb(' + Math.round(226 * sh) + ',' + Math.round(228 * sh) + ',' + Math.round(231 * sh) + ')';
   ctx.fill();
+
+  if (OVST){
+    /* 黑框：上下横框 + 每 0.7m 一竖框 */
+    ctx.fillStyle = 'rgba(12,14,18,' + (0.95 * a) + ')';
+    var bw = 0.075;
+    function band(x1, y1, x2, y2){
+      var b1 = P(x1, y1, z), b2 = P(x2, y1, z), b3 = P(x2, y2, z), b4 = P(x1, y2, z);
+      ctx.beginPath(); ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]);
+      ctx.lineTo(b3[0], b3[1]); ctx.lineTo(b4[0], b4[1]); ctx.closePath(); ctx.fill();
+    }
+    band(2.80, 1.70 - bw, 5.60, 1.70);
+    band(2.80, 0.95, 5.60, 0.95 + bw);
+    for (var bx3 = 2.80; bx3 <= 5.601; bx3 += 0.70) band(bx3 - 0.03, 0.95, bx3 + 0.03, 1.70);
+    ctx.globalAlpha = 1;
+    return;
+  }
+
   ctx.strokeStyle = 'rgba(146,156,168,' + (0.40 * a * (1 - f * 0.7)) + ')';
   ctx.lineWidth = 1;
   for (var tz = 3.2; tz <= 5.59; tz += 0.7){
