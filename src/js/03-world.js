@@ -284,12 +284,32 @@ function drawLamps(){
   ctx.globalCompositeOperation = 'source-over';
 }
 
+var GWTOP = 1.70;   // 地面/高架站玻璃墙与屏蔽门统一高度
+
 function drawStation(){
   var z = game.nextStop - game.dist + STOP_BACK;   // 端墙 / 停牌 / 红绿灯
   var mz = z - STOP_BACK;                          // 地面停车标
   if (z < 1.0 || z > 245) return;
   var f = fog(z);
   var nearA = clamp((z - 2.0) / 5, 0, 1);          // 贴近时淡出，避免大色块
+
+  /* 地面上：站台末端平面补一道与屏蔽门同高的黑框玻璃栅栏，封住端头 */
+  if (OVST){
+    var ez = stE - game.dist;                      // 站台真正的末端平面
+    if (ez > 1.2 && ez < 245){
+      var ea = (1 - fog(ez) * 0.85) * clamp((ez - 1.2) / 4, 0, 1);
+      var ex1 = 2.795, ex2 = 5.598, ey1 = 0.952, ey2 = GWTOP, eb = 0.075, ec = 'rgb(12,14,18)';
+      quad4p(P(ex1, ey1, ez), P(ex2, ey1, ez), P(ex2, ey2, ez), P(ex1, ey2, ez),
+             'rgba(196,222,242,' + (0.22 * ea).toFixed(3) + ')', 1);
+      quad4p(P(ex1, ey2 - eb, ez), P(ex2, ey2 - eb, ez), P(ex2, ey2, ez), P(ex1, ey2, ez), ec, ea);
+      quad4p(P(ex1, 1.28, ez), P(ex2, 1.28, ez), P(ex2, 1.28 + 0.05, ez), P(ex1, 1.28 + 0.05, ez), ec, ea);
+      quad4p(P(ex1, ey1, ez), P(ex2, ey1, ez), P(ex2, ey1 + 0.09, ez), P(ex1, ey1 + 0.09, ez), ec, ea);
+      for (var ep = 0; ep <= 4; ep++){
+        var ex = ex1 + (ex2 - ex1) * (ep / 4), ew = 0.07;
+        quad4p(P(ex - ew, ey1, ez), P(ex + ew, ey1, ez), P(ex + ew, ey2, ez), P(ex - ew, ey2, ez), ec, ea);
+      }
+    }
+  }
 
   /* 站台末端先用隧道壁封口（凹口以上不该露出背景），再叠白色瓷砖端墙 */
   if (nearA > 0.02 && !OVST){
@@ -539,7 +559,6 @@ function drawPlatform(){
   var YEL   = [226, 184, 62];    // 盲道/安全线
 
   /* 露天站：两侧白色墙整段改成透明玻璃（与地面屏蔽门同高，黑框） */
-  var GWTOP = 1.70;
 
   /* 面片按“世界里程”切分：明暗随里程固定，列车前进时不会出现跟着车走的亮暗带 */
   var step = 2.2;
