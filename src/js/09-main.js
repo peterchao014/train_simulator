@@ -126,6 +126,19 @@ window.addEventListener('pointerdown', function(e){
     game.wiper = !game.wiper;
     e.preventDefault(); return;
   }
+  if (inRect(ebrakeGeom(), p, gH * 0.012)){
+    if (game.eb > 0){
+      toast('急刹冷却中 · 还需 ' + Math.ceil(game.eb) + ' 秒', '#ffcd66');
+    } else if (game.ebOn){
+      toast('急刹中…', '#ff9a9a');
+    } else if (game.v <= 0.2){
+      toast('车已停稳 · 无需急刹', '#9fe8ff');
+    } else {
+      game.ebOn = true;
+      toast('急刹车 · 减速度 50 m/s²', '#ff8a8a');
+    }
+    e.preventDefault(); return;
+  }
   var DG = doorGeom();
   if (inRect(DG, p, gH * 0.014)){
     doDoor(); e.preventDefault(); return;

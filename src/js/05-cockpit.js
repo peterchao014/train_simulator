@@ -234,19 +234,61 @@ function drawWindshieldRain(){
   ctx.restore();
 }
 
-function wiperGeom(){
-  var w = Math.min(gH * 0.185, gW * 0.16), h = gH * 0.072;
-  return { x: gW - gH * 0.255 - gH * 0.10 - w, y: gH * 0.235, w: w, h: h };
+/* 底部一排竖着的开关按钮：最右边（推杆左侧）是雨刮，再往左是急刹车 */
+function cabBtnsGeom(){
+  var G = leverGeom();
+  var w = Math.min(gH * 0.135, gW * 0.105), h = gH * 0.178;
+  var y = gH * 0.790;
+  var right = G.x - G.w * 0.72 - gH * 0.026;
+  return {
+    wiper:   { x: right - w, y: y, w: w, h: h },
+    ebrake:  { x: right - w * 2 - gH * 0.018, y: y, w: w, h: h }
+  };
+}
+
+function wiperGeom(){ return cabBtnsGeom().wiper; }
+function ebrakeGeom(){ return cabBtnsGeom().ebrake; }
+
+/* 竖排文字（每个字单独一行，自动缩到按钮宽度内） */
+function vLabel(str, r, topFrac, botFrac, col){
+  var chars = str.split('');
+  var n = chars.length;
+  var size = Math.min(r.w * 0.56, (r.h * (botFrac - topFrac)) / n);
+  var step = size * 1.04;
+  var y0 = r.y + r.h * topFrac + size * 0.45;
+  for (var i = 0; i < n; i++){
+    txt(chars[i], r.x + r.w / 2, y0 + i * step, size, col, 'center', 700);
+  }
+}
+
+function drawCabBtn(r, on, onCol, label, sub, subCol){
+  rr(r.x, r.y, r.w, r.h, r.w * 0.26);
+  ctx.fillStyle = on ? 'rgba(30,44,38,0.94)' : 'rgba(14,19,26,0.90)';
+  ctx.fill();
+  ctx.strokeStyle = on ? onCol : 'rgba(130,165,195,0.30)';
+  ctx.lineWidth = on ? 2 : 1.2;
+  ctx.stroke();
+  /* 顶部指示灯 */
+  ctx.beginPath();
+  ctx.arc(r.x + r.w / 2, r.y + r.h * 0.115, r.w * 0.13, 0, Math.PI * 2);
+  ctx.fillStyle = on ? onCol : 'rgba(120,150,175,0.32)';
+  ctx.fill();
+  vLabel(label, r, 0.26, 0.74, on ? '#f4fffb' : '#cfe0ee');
+  if (sub) txt(sub, r.x + r.w / 2, r.y + r.h * 0.885, Math.min(r.w * 0.30, r.h * 0.16), subCol, 'center', 600);
 }
 
 function drawWiperBtn(){
-  var r = wiperGeom();
-  rr(r.x, r.y, r.w, r.h, r.h * 0.32);
-  ctx.fillStyle = game.wiper ? 'rgba(46,190,146,0.94)' : 'rgba(26,38,50,0.92)';
-  ctx.fill();
-  ctx.strokeStyle = game.wiper ? 'rgba(150,255,224,0.62)' : 'rgba(140,180,215,0.32)';
-  ctx.lineWidth = 1.3; ctx.stroke();
-  txt('雨刮', r.x + r.w / 2, r.y + r.h / 2, r.h * 0.44, game.wiper ? '#f2fffb' : '#cfe0ee', 'center', 700);
+  var B = cabBtnsGeom();
+  drawCabBtn(B.wiper, game.wiper, 'rgba(70,235,180,0.95)', '雨刮',
+             game.wiper ? '开' : '关',
+             game.wiper ? 'rgba(150,255,224,0.95)' : 'rgba(170,198,220,0.75)');
+
+  /* 急刹：进行中红色闪烁，冷却中显示倒计时 */
+  var on = game.ebOn, cd = game.eb > 0;
+  var col = on ? 'rgba(255,96,86,0.95)' : 'rgba(255,178,84,0.75)';
+  drawCabBtn(B.ebrake, on || cd, col, '急刹',
+             on ? '刹车' : (cd ? Math.ceil(game.eb) + 's' : '就绪'),
+             on ? 'rgba(255,185,180,0.95)' : (cd ? 'rgba(255,205,120,0.95)' : 'rgba(170,198,220,0.7)'));
 }
 
 function polyFill(pts, fill, alpha, stroke, lw){

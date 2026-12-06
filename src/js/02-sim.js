@@ -18,8 +18,17 @@ function update(dt){
   else if (n < 0)   a = (n / 30) * 2.35;      // 制动：-1..-30 减速
   else              a = 0;                    // 0：匀速惰行
 
+  /* 急刹车：-50 m/s²，直到停稳；停稳后进入 15s 冷却 */
+  if (game.ebOn) a = -50;
+  if (game.eb > 0) game.eb = Math.max(0, game.eb - dt);
+
   game.v += a * dt;
   if (game.v < 0) game.v = 0;
+  if (game.ebOn && game.v <= 0){
+    game.ebOn = false;
+    game.eb = 15;
+    toast('急刹结束 · 冷却 15 秒', '#ff9a9a');
+  }
   if (game.v > VMAX) game.v = VMAX;
   game.dist += game.v * dt;
 

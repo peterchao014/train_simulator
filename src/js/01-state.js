@@ -24,6 +24,8 @@ var game = {
   screen: 'menu',     // menu / about / play / select / route
   city: '', env: null, rain: false, wiper: false, over: 0, pickCity: '',
   paused: false,      // 暂停面板
+  ebOn: false,        // 急刹进行中
+  eb: 0,              // 急刹冷却剩余秒数
   aboutScroll: 0      // “关于”页的滚动量（px）
 };
 
