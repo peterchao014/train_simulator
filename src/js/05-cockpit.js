@@ -242,12 +242,14 @@ function cabBtnsGeom(){
   var right = G.x - G.w * 0.72 - gH * 0.026;
   return {
     wiper:   { x: right - w, y: y, w: w, h: h },
-    ebrake:  { x: right - w * 2 - gH * 0.018, y: y, w: w, h: h }
+    ebrake:  { x: right - w * 2 - gH * 0.018, y: y, w: w, h: h },
+    door:    { x: right - w * 3 - gH * 0.036, y: y, w: w, h: h }
   };
 }
 
 function wiperGeom(){ return cabBtnsGeom().wiper; }
 function ebrakeGeom(){ return cabBtnsGeom().ebrake; }
+function doorGeom(){ return cabBtnsGeom().door; }
 
 /* 竖排文字（每个字单独一行，自动缩到按钮宽度内） */
 function vLabel(str, r, topFrac, botFrac, col){
@@ -481,11 +483,6 @@ function drawGauge(){
 
 /* 车门键几何：开关门合成一个键 */
 
-function doorGeom(){
-  var bw = gH * 0.400, bh = gH * 0.100;
-  return { x: gW * 0.605 - bw / 2, y: gH * 0.846, w: bw, h: bh };
-}
-
 function canOpenDoor(){
   return game.door === 'closed' && game.v < 0.15 && !game.holdStop &&
          Math.abs(game.nextStop - game.dist) <= 7;
@@ -504,50 +501,33 @@ function doDoor(){
 function drawDoorButtons(){
   var G = doorGeom();
   var openable = canOpenDoor(), closeable = canCloseDoor();
-  var lab, col, on, prog = 0;
+  var col, lit, sub, prog = 0;
 
   if (game.door === 'closed'){
-    lab = openable ? '开门' : '开门'; col = '#3ddc9a'; on = openable;
+    col = openable ? 'rgba(74,236,168,0.95)' : 'rgba(126,156,180,0.55)';
+    lit = openable; sub = '开门';
   } else if (game.door === 'opening'){
-    lab = '开门中…'; col = '#3ddc9a'; on = false; prog = game.doorP;
+    col = 'rgba(74,236,168,0.85)'; lit = true; sub = '开中'; prog = game.doorP;
   } else if (game.door === 'open'){
-    if (closeable){ lab = '关门'; col = '#ffc255'; on = true; }
-    else { lab = '等待 ' + Math.max(0, (game.dwellNeed - game.dwell)).toFixed(1) + 's'; col = '#9fe8ff'; on = false; }
     prog = 1;
+    if (closeable){ col = 'rgba(255,196,84,0.95)'; lit = true; sub = '关门'; }
+    else {
+      col = 'rgba(126,196,228,0.7)'; lit = false;
+      sub = '等 ' + Math.max(0, game.dwellNeed - game.dwell).toFixed(1) + 's';
+    }
   } else {
-    lab = '关门中…'; col = '#ffc255'; on = false; prog = game.doorP;
+    col = 'rgba(255,196,84,0.85)'; lit = true; sub = '关中'; prog = game.doorP;
   }
 
-  rr(G.x, G.y, G.w, G.h, G.h * 0.30);
-  ctx.fillStyle = on ? 'rgba(9,22,20,0.94)' : 'rgba(10,14,19,0.68)';
-  ctx.fill();
-  ctx.strokeStyle = on ? col : 'rgba(120,150,180,0.22)';
-  ctx.lineWidth = on ? 2 : 1;
-  ctx.stroke();
+  drawCabBtn(G, lit, col, '车门', sub, lit ? col : 'rgba(178,206,226,0.8)');
 
-  // 门开度：填在按键里
+  /* 门开度：在按钮里从下往上长一条半透明的条 */
   if (prog > 0){
-    rr(G.x + 1, G.y + 1, (G.w - 2) * prog, G.h - 2, G.h * 0.30);
-    ctx.fillStyle = game.door === 'closed' ? 'rgba(63,220,154,0.10)' : 'rgba(63,220,154,0.16)';
+    var fh = (G.h - 4) * prog;
+    rr(G.x + 2, G.y + G.h - 2 - fh, G.w - 4, Math.max(fh, 2), G.w * 0.24);
+    ctx.fillStyle = 'rgba(74,236,168,0.16)';
     ctx.fill();
   }
-
-  txt(lab, G.x + G.w / 2, G.y + G.h / 2, gH * 0.033,
-      on ? col : 'rgba(160,188,208,0.55)', 'center', 700);
-
-  // 状态行
-  var st = '', scol = 'rgba(170,200,220,0.82)';
-  if (game.door === 'closed'){
-    if (game.holdStop){ st = '车门已关 · 本站完成'; scol = 'rgba(110,240,185,0.9)'; }
-    else if (openable){ st = '车门已关 · 请开门'; scol = 'rgba(160,235,255,0.9)'; }
-    else { st = '车门已关'; }
-  } else if (game.door === 'opening'){ st = '开门中…'; }
-  else if (game.door === 'open'){
-    var own = Math.max(0, game.dwellNeed - game.dwell);
-    st = own > 0 ? '车门已开 · ' + own.toFixed(1) + 's 后可关门' : '车门已开 · 可以关门';
-    scol = own > 0 ? '#9fe8ff' : '#ffc255';
-  } else { st = '关门中…'; }
-  txt(st, G.x + G.w / 2, G.y - gH * 0.032, gH * 0.023, scol, 'center', 600);
 }
 
 function drawHUD(now){
