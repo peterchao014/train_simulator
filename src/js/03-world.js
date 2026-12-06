@@ -559,6 +559,26 @@ function drawPlatform(){
     quadZ(2.86, 0.958, 3.24, 0.958, z, z2, YEL, sh);             // 安全线
   }
 
+  /* 露天站临轨道一侧也用黑框玻璃封起来（在屏蔽门内侧，保证四周不镂空） */
+  if (OVST){
+    var LW1 = 0.952, LW2 = GWTOP, LWX = 2.772, LWB = 0.075, LWC = [12, 14, 18];
+    var lzA = Math.max(zA, 0.9), lzB = Math.min(zB, 70);
+    if (lzB > lzA + 0.1){
+      var lf = fog((lzA + lzB) * 0.5), la = 1 - lf * 0.85;
+      quad4p(P(LWX, LW1, lzA), P(LWX, LW2, lzA), P(LWX, LW2, lzB), P(LWX, LW1, lzB),
+             'rgba(196,222,242,' + (0.20 * la).toFixed(3) + ')', 1);
+      quadZ(LWX, LW2 - LWB, LWX, LW2, lzA, lzB, LWC, 1);
+      quadZ(LWX, LW1, LWX, LW1 + LWB, lzA, lzB, LWC, 1);
+      var lwp = Math.floor((game.dist + lzA) / 2.6) * 2.6;
+      for (var wl = lwp; wl <= game.dist + lzB; wl += 2.6){
+        var zl = wl - game.dist;
+        if (zl < lzA || zl > lzB) continue;
+        quadZ(LWX, LW1, LWX, LW2, zl - 0.05, zl + 0.05, LWC, 1);
+      }
+      quadZ(LWX, LW1, LWX, LW2, lzB - 0.06, lzB, LWC, 1);
+    }
+  }
+
   /* 露天站侧墙：按屏蔽门节距分节，每节都是黑框透明玻璃门（同一高度 1.70m） */
   if (OVST){
     var GW1 = 0.952, GW2 = GWTOP, GWB = 0.075, GWC = [12, 14, 18];
