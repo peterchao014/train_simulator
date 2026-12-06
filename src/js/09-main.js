@@ -135,7 +135,7 @@ window.addEventListener('pointerdown', function(e){
       toast('车已停稳 · 无需急刹', '#9fe8ff');
     } else {
       game.ebOn = true;
-      toast('急刹车 · 减速度 5 m/s²', '#ff8a8a');
+      toast('急刹车 · 减速度 8 m/s²', '#ff8a8a');
     }
     e.preventDefault(); return;
   }
