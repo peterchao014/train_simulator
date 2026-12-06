@@ -19,7 +19,7 @@ function update(dt){
   else              a = 0;                    // 0：匀速惰行
 
   /* 急刹车：-50 m/s²，直到停稳；停稳后进入 15s 冷却 */
-  if (game.ebOn) a = -35;
+  if (game.ebOn) a = -5;
   if (game.eb > 0) game.eb = Math.max(0, game.eb - dt);
 
   game.v += a * dt;
