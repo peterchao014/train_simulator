@@ -39,45 +39,8 @@ function drawBands(){
     ctx.fillStyle = col;
     ctx.fill();
 
-    // 环肋（管片接缝）；站台段的凹槽轮廓弱化处理，避免视觉杂乱
     var isSta = (pA === PROF_S);
-    lw = clamp(0.10 * FOCAL / zN, 1, 7);
-    ctx.lineWidth = lw;
-    ctx.strokeStyle = mix([118, 132, 150], [10, 12, 16], f);
-
-    if (isSta){
-      // 拱部与左侧边台：正常亮度
-      p = P(pA[0][0], pA[0][1], zN);
-      ctx.beginPath();
-      ctx.moveTo(p[0], p[1]);
-      for (j = 1; j <= 12; j++){
-        p = P(pA[j][0], pA[j][1], zN);
-        ctx.lineTo(p[0], p[1]);
-      }
-      ctx.stroke();
-
-      // 右侧站台凹槽：弱化
-      ctx.globalAlpha = 0.42;
-      ctx.lineWidth = Math.max(1, lw * 0.7);
-      p = P(pA[12][0], pA[12][1], zN);
-      ctx.beginPath();
-      ctx.moveTo(p[0], p[1]);
-      for (j = 13; j < PN; j++){
-        p = P(pA[j][0], pA[j][1], zN);
-        ctx.lineTo(p[0], p[1]);
-      }
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    } else {
-      p = P(pA[0][0], pA[0][1], zN);
-      ctx.beginPath();
-      ctx.moveTo(p[0], p[1]);
-      for (j = 1; j < PN; j++){
-        p = P(pA[j][0], pA[j][1], zN);
-        ctx.lineTo(p[0], p[1]);
-      }
-      ctx.stroke();
-    }
+    /* 不做接缝描边：整段按水泥材质处理，只保留材质自身的斑驳 */
 
     /* 水泥斑块：贴在壁面上的一小块深浅，打破均匀的塑料感 */
     if (!isSta){
@@ -524,6 +487,39 @@ function quadZ(x1, y1, x2, y2, za, zb, col, shade){
   ctx.fill();
 }
 
+/* 水泥颗粒：离屏生成一次粗糙噪点，用 pattern 铺在隧道壁面上 */
+
+var CONCRETE_PAT = null;
+function concretePattern(){
+  if (CONCRETE_PAT) return CONCRETE_PAT;
+  var c = document.createElement('canvas');
+  c.width = 160; c.height = 160;
+  var g2 = c.getContext('2d');
+  var i, x, y, r, lum, a;
+  /* 大块的深浅云斑 */
+  for (i = 0; i < 26; i++){
+    x = Math.random() * 160; y = Math.random() * 160;
+    r = 14 + Math.random() * 34;
+    var rg = g2.createRadialGradient(x, y, 0, x, y, r);
+    lum = Math.random() < 0.5 ? '210,208,202' : '34,34,34';
+    rg.addColorStop(0, 'rgba(' + lum + ',' + (0.10 + Math.random() * 0.10).toFixed(3) + ')');
+    rg.addColorStop(1, 'rgba(' + lum + ',0)');
+    g2.fillStyle = rg;
+    g2.beginPath(); g2.arc(x, y, r, 0, 6.2832); g2.fill();
+  }
+  /* 细骨料颗粒 */
+  for (i = 0; i < 1500; i++){
+    x = Math.random() * 160; y = Math.random() * 160;
+    r = 0.35 + Math.random() * 1.0;
+    lum = Math.random() < 0.5 ? 255 : 0;
+    a = 0.04 + Math.random() * 0.09;
+    g2.fillStyle = 'rgba(' + lum + ',' + lum + ',' + lum + ',' + a.toFixed(3) + ')';
+    g2.beginPath(); g2.arc(x, y, r, 0, 6.2832); g2.fill();
+  }
+  CONCRETE_PAT = ctx.createPattern(c, 'repeat');
+  return CONCRETE_PAT;
+}
+
 /* 隧道顶部两根接触网电线（集电弓取电的导线） */
 
 function drawWires(){
@@ -599,6 +595,41 @@ function drawPlatform(){
     if (!OVST) quadZ(5.598, 0.952, 5.598, 2.93, z, z2, WALL, sh);   // 白墙（地下）
     if (!OVST) quadZ(3.25, 3.35, 5.598, 2.95, z, z2, CEIL, sh * 0.94);   // 站台顶棚（地下才有）
     quadZ(2.86, 0.958, 3.24, 0.958, z, z2, YEL, sh);             // 安全线
+  }
+
+  /* 真正的砖面：每块 0.7m 方砖各自有一点色差（近处才画，远处靠雾盖住） */
+  if (zB > zA + 0.2){
+    var tMax = Math.min(zB, 20), tMin = Math.max(zA, 0.9);
+    var tw0 = Math.ceil((game.dist + tMin) / 0.7) * 0.7;
+    for (var tzz = tw0; tzz < game.dist + tMax; tzz += 0.7){
+      var ta1 = Math.max(tzz - game.dist, tMin), ta2 = Math.min(tzz + 0.7 - game.dist, tMax);
+      if (ta2 <= ta1 + 0.02) continue;
+      var tf = 1 - fog((ta1 + ta2) * 0.5);
+      for (var ti = 0; ti < 4; ti++){
+        var tx1 = 2.80 + ti * 0.70, tx2 = tx1 + 0.70;
+        var hh = Math.abs(Math.sin(tzz * 3.71 + ti * 12.43) * Math.cos(tzz * 1.17 + ti * 3.1));
+        var aa = hh > 0.5 ? ((hh - 0.5) * 0.20 * tf) : ((0.5 - hh) * 0.17 * tf);
+        quad4p(P(tx1, 0.954, ta1), P(tx2, 0.954, ta1), P(tx2, 0.954, ta2), P(tx1, 0.954, ta2),
+               (hh > 0.5 ? 'rgba(255,255,255,' : 'rgba(88,104,122,') + aa.toFixed(3) + ')', 1);
+      }
+    }
+    /* 白瓷砖墙：同样按 0.7m×0.6m 的砖块做色差 */
+    if (!OVST){
+      var wMax = Math.min(zB, 16), wMin = Math.max(zA, 0.9);
+      var ww0 = Math.ceil((game.dist + wMin) / 0.7) * 0.7;
+      for (var wzz = ww0; wzz < game.dist + wMax; wzz += 0.7){
+        var wa1 = Math.max(wzz - game.dist, wMin), wa2 = Math.min(wzz + 0.7 - game.dist, wMax);
+        if (wa2 <= wa1 + 0.02) continue;
+        var wf = 1 - fog((wa1 + wa2) * 0.5);
+        for (var wi = 0; wi < 3; wi++){
+          var wy1 = 0.96 + wi * 0.62, wy2 = Math.min(2.93, wy1 + 0.62);
+          var wh = Math.abs(Math.sin(wzz * 2.31 + wi * 9.7) * Math.cos(wzz * 5.13 + wi * 2.2));
+          var waa = wh > 0.5 ? ((wh - 0.5) * 0.16 * wf) : ((0.5 - wh) * 0.14 * wf);
+          quad4p(P(5.594, wy1, wa1), P(5.594, wy1, wa2), P(5.594, wy2, wa2), P(5.594, wy2, wa1),
+                 (wh > 0.5 ? 'rgba(255,255,255,' : 'rgba(96,110,124,') + waa.toFixed(3) + ')', 1);
+        }
+      }
+    }
   }
 
   /* 台面抛光：一条顺着进深方向的高光带（白瓷砖的镜面感） */
@@ -736,15 +767,34 @@ function drawPlatform(){
       ctx.beginPath(); ctx.moveTo(c1[0], c1[1] + 1.2); ctx.lineTo(c2[0], c2[1] + 1.2); ctx.stroke();
     }
 
-    // 白墙漆的竖向分缝（世界里程固定，露天为玻璃墙不画）
-    var wv0 = Math.ceil((game.dist + zA0) / 1.4) * 1.4;
-    for (var wv = wv0; wv <= game.dist + seMax; wv += 1.4){
+    // 白瓷砖墙的砖缝：竖向 0.7m 一道，与砖块色差对齐
+    var wv0 = Math.ceil((game.dist + zA0) / 0.7) * 0.7;
+    for (var wv = wv0; wv <= game.dist + seMax; wv += 0.7){
       var vz = wv - game.dist;
       if (vz < 1.2 || OVST) continue;
-      var e1 = P(5.594, 0.96, vz), e2 = P(5.594, 2.92, vz);
-      ctx.globalAlpha = 0.26 * (1 - fog(vz));
-      ctx.strokeStyle = '#8e9aa8';
+      var e1 = P(5.594, 0.96, vz), e2 = P(5.594, 2.93, vz);
+      ctx.globalAlpha = 0.20 * (1 - fog(vz));
+      ctx.strokeStyle = '#9aa8b6';
       ctx.beginPath(); ctx.moveTo(e1[0], e1[1]); ctx.lineTo(e2[0], e2[1]); ctx.stroke();
+      ctx.globalAlpha = 0.16 * (1 - fog(vz));
+      ctx.strokeStyle = '#ffffff';
+      ctx.beginPath(); ctx.moveTo(e1[0] - 1.2, e1[1]); ctx.lineTo(e2[0] - 1.2, e2[1]); ctx.stroke();
+    }
+
+    // 白瓷砖墙的横缝：0.62m 一道（与砖块色差对齐）
+    for (var wyi = 0; wyi < 3; wyi++){
+      var wy = 0.96 + (wyi + 1) * 0.62;
+      if (wy >= 2.90) continue;
+      var hh0 = Math.ceil((game.dist + zA0) / 1.5) * 1.5;
+      for (var hz = hh0; hz < game.dist + seMax; hz += 1.5){
+        if (OVST) break;
+        var hz1 = Math.max(hz - game.dist, zA0), hz2 = Math.min(hz + 1.5 - game.dist, seMax);
+        if (hz2 <= hz1) continue;
+        var h1 = P(5.594, wy, hz1), h2 = P(5.594, wy, hz2);
+        ctx.globalAlpha = 0.18 * (1 - fog((hz1 + hz2) * 0.5));
+        ctx.strokeStyle = '#9aa8b6';
+        ctx.beginPath(); ctx.moveTo(h1[0], h1[1]); ctx.lineTo(h2[0], h2[1]); ctx.stroke();
+      }
     }
 
     // 墙面腰线（1.55m 高，按世界里程分段）
@@ -1077,7 +1127,27 @@ function drawWorld(){
   OVST = (over >= 0.9);
   function drawTunnelScene(){
     drawBands();
-    drawWallLines();
+    /* 水泥颗粒：把噪点铺满洞体断面（跟着里程缓慢滑动，避免像屏幕噪点） */
+    var cpr = profAt(game.dist + 1.15);
+    ctx.save();
+    ctx.beginPath();
+    var cp0 = P(cpr[0][0], cpr[0][1], 1.15);
+    ctx.moveTo(cp0[0], cp0[1]);
+    for (var cj = 1; cj < PN; cj++){
+      var cpj = P(cpr[cj][0], cpr[cj][1], 1.15);
+      ctx.lineTo(cpj[0], cpj[1]);
+    }
+    ctx.closePath();
+    ctx.clip();
+    var pat = concretePattern();
+    if (pat){
+      ctx.globalAlpha = 0.13;
+      ctx.fillStyle = pat;
+      var ox = -((game.dist * 13) % 160), oy = -((game.dist * 4) % 160);
+      ctx.translate(ox, oy);
+      ctx.fillRect(-ox - 240, -oy - 240, gW + 480, gH + 480);
+    }
+    ctx.restore();
     // 快到洞口时隧道里会被外面的日光提亮
     var rk = rampAt(game.dist + 2);
     var dk = rk ? 1 - 0.62 * clamp((rk.k - 0.42) / 0.58, 0, 1) : 1;
