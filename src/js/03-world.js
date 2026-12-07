@@ -20,8 +20,8 @@ function drawBands(){
     f = fog(zN);
     /* 明暗按世界里程做连续变化（而非按序号奇偶跳变），彻底消除低速时的明暗闪烁 */
     var ww = game.dist + zN;
-    var sh2 = 1 + 0.045 * Math.cos(ww * 0.91) + 0.030 * Math.cos(ww * 2.31 + 1.7)
-                  + 0.018 * Math.cos(ww * 4.90 + 0.4);     // 多层噪声 → 水泥的斑驳
+    var sh2 = 1 + 0.011 * Math.cos(ww * 0.31 + 0.8) + 0.007 * Math.cos(ww * 0.77 + 2.1)
+                  + 0.004 * Math.cos(ww * 1.7 + 0.4);     // 大尺度明暗（粗颗粒由噪点纹理负责）
     col = mix([Math.min(255, WALL_N[0] * sh2), Math.min(255, WALL_N[1] * sh2), Math.min(255, WALL_N[2] * sh2)], WALL_F, f);
 
     p = P(pA[0][0], pA[0][1], zN);
@@ -42,26 +42,6 @@ function drawBands(){
     var isSta = (pA === PROF_S);
     /* 不做接缝描边：整段按水泥材质处理，只保留材质自身的斑驳 */
 
-    /* 水泥斑块：贴在壁面上的一小块深浅，打破均匀的塑料感 */
-    if (!isSta){
-      var hs = Math.abs(Math.sin(ww * 7.13) * Math.cos(ww * 2.90 + 0.70));
-      if (hs > 0.40){
-        var jb0 = 2 + Math.floor(hs * 8);
-        var jb1 = Math.min(PN - 1, jb0 + 2);
-        var q1 = P(pA[jb0][0], pA[jb0][1], zN);
-        var q2 = P(pA[jb1][0], pA[jb1][1], zN);
-        var q3 = P(pB[jb1][0], pB[jb1][1], zF);
-        var q4 = P(pB[jb0][0], pB[jb0][1], zF);
-        ctx.beginPath();
-        ctx.moveTo(q1[0], q1[1]); ctx.lineTo(q2[0], q2[1]);
-        ctx.lineTo(q3[0], q3[1]); ctx.lineTo(q4[0], q4[1]);
-        ctx.closePath();
-        ctx.globalAlpha = 1 - f * 0.8;
-        ctx.fillStyle = hs > 0.68 ? 'rgba(10,11,12,0.22)' : 'rgba(196,196,190,0.09)';
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      }
-    }
   }
 }
 
@@ -272,6 +252,31 @@ function drawLamps(){
 
 var GWTOP = 1.70;   // 地面/高架站玻璃墙与屏蔽门统一高度
 
+/* 玻璃反光：在玻璃面片里刷一条斜向高光，看起来像真的有反射 */
+
+function glassSheen(p1, p2, p3, p4, a){
+  if (!p1 || !p4) return;
+  var x1 = Math.min(p1[0], p2[0], p3[0], p4[0]), x2 = Math.max(p1[0], p2[0], p3[0], p4[0]);
+  var y1 = Math.min(p1[1], p2[1], p3[1], p4[1]), y2 = Math.max(p1[1], p2[1], p3[1], p4[1]);
+  if (!isFinite(x1) || !isFinite(x2) || x2 - x1 < 1.5 || y2 - y1 < 1.5) return;
+  var g = ctx.createLinearGradient(x1, y2, x2, y1);
+  g.addColorStop(0.00, 'rgba(255,255,255,0)');
+  g.addColorStop(0.24, 'rgba(255,255,255,' + (0.46 * a).toFixed(3) + ')');
+  g.addColorStop(0.38, 'rgba(255,255,255,' + (0.05 * a).toFixed(3) + ')');
+  g.addColorStop(0.58, 'rgba(214,238,255,' + (0.30 * a).toFixed(3) + ')');
+  g.addColorStop(0.68, 'rgba(255,255,255,' + (0.03 * a).toFixed(3) + ')');
+  g.addColorStop(1.00, 'rgba(255,255,255,0)');
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]);
+  ctx.lineTo(p3[0], p3[1]); ctx.lineTo(p4[0], p4[1]);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = g;
+  ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+  ctx.restore();
+}
+
 function drawStation(){
   var z = game.nextStop - game.dist + STOP_BACK;   // 端墙 / 停牌 / 红绿灯
   var mz = z - STOP_BACK;                          // 地面停车标
@@ -285,8 +290,9 @@ function drawStation(){
     if (ez > 1.2 && ez < 245){
       var ea = (1 - fog(ez) * 0.85) * clamp((ez - 1.2) / 4, 0, 1);
       var ex1 = 2.795, ex2 = 5.598, ey1 = 0.952, ey2 = GWTOP, eb = 0.075, ec = 'rgb(12,14,18)';
-      quad4p(P(ex1, ey1, ez), P(ex2, ey1, ez), P(ex2, ey2, ez), P(ex1, ey2, ez),
-             'rgba(196,222,242,' + (0.22 * ea).toFixed(3) + ')', 1);
+      var eG1 = P(ex1, ey1, ez), eG2 = P(ex2, ey1, ez), eG3 = P(ex2, ey2, ez), eG4 = P(ex1, ey2, ez);
+      quad4p(eG1, eG2, eG3, eG4, 'rgba(196,222,242,' + (0.22 * ea).toFixed(3) + ')', 1);
+      glassSheen(eG1, eG2, eG3, eG4, ea);
       quad4p(P(ex1, ey2 - eb, ez), P(ex2, ey2 - eb, ez), P(ex2, ey2, ez), P(ex1, ey2, ez), ec, ea);
       quad4p(P(ex1, 1.28, ez), P(ex2, 1.28, ez), P(ex2, 1.28 + 0.05, ez), P(ex1, 1.28 + 0.05, ez), ec, ea);
       quad4p(P(ex1, ey1, ez), P(ex2, ey1, ez), P(ex2, ey1 + 0.09, ez), P(ex1, ey1 + 0.09, ez), ec, ea);
@@ -334,6 +340,7 @@ function drawStation(){
     }
     ctx.fill();
     if (OVST){
+      glassSheen(q1, q2, q3, q4, nearA * (1 - f * 0.85));
       // 黑框：上下 + 竖框
       ctx.fillStyle = 'rgba(12,14,18,' + (0.95 * nearA) + ')';
       var bw = 0.075;
@@ -485,6 +492,48 @@ function quadZ(x1, y1, x2, y2, za, zb, col, shade){
                              Math.round(col[1] * shade) + ',' +
                              Math.round(col[2] * shade) + ')';
   ctx.fill();
+}
+
+/* 老水泥的裂纹：贴着壁面的锯齿线，只画近处几道 */
+
+function arcPt(prof, fj, z){
+  fj = clamp(fj, 0, PN - 1.001);
+  var j0 = Math.floor(fj), t = fj - j0;
+  var a = prof[j0], b = prof[Math.min(PN - 1, j0 + 1)];
+  return P(a[0] * (1 - t) + b[0] * t, a[1] * (1 - t) + b[1] * t, z);
+}
+
+function drawWallCracks(){
+  var i, k, prof, z0, fj, dz, fjd, pts, p, al, lw;
+  for (i = 0; i < 6; i++){
+    z0 = 2.6 + i * 4.6;
+    if (z0 > 20) break;
+    var w0 = game.dist + z0;
+    if (w0 > stS - 3 && w0 < stE + 3) continue;      // 站台段是瓷砖，不长裂纹
+    prof = profAt(w0);
+    if (!prof || prof === PROF_S) continue;
+    var s1 = Math.sin(i * 12.9898 + game.dist * 0.01);
+    var s2 = Math.sin(i * 78.233 + 1.7);
+    fj = 2.6 + (s1 * 0.5 + 0.5) * 3.0;               // 起点落在侧墙下部
+    dz = 0.55 + (s2 * 0.5 + 0.5) * 0.9;
+    fjd = (s1 > 0 ? 1 : -1) * (0.28 + (s2 * 0.5 + 0.5) * 0.5);
+    pts = [];
+    for (k = 0; k < 5; k++){
+      var zz = z0 + k * dz * 1.05;
+      var wob = Math.sin(k * 2.3 + i * 5.1) * 0.22 + (k % 2 ? 0.14 : -0.11);
+      pts.push(arcPt(prof, fj + fjd * k * 0.7 + wob, zz));
+    }
+    al = 0.26 * (1 - fog(z0));
+    lw = 1;
+    ctx.strokeStyle = 'rgba(14,15,16,' + al.toFixed(3) + ')';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (k = 0; k < pts.length; k++){
+      if (k === 0) ctx.moveTo(pts[k][0], pts[k][1]);
+      else ctx.lineTo(pts[k][0], pts[k][1]);
+    }
+    ctx.stroke();
+  }
 }
 
 /* 水泥颗粒：离屏生成一次粗糙噪点，用 pattern 铺在隧道壁面上 */
@@ -663,8 +712,9 @@ function drawPlatform(){
     var lzA = Math.max(zA, 0.9), lzB = Math.min(zB, 70);
     if (lzB > lzA + 0.1){
       var lf = fog((lzA + lzB) * 0.5), la = 1 - lf * 0.85;
-      quad4p(P(LWX, LW1, lzA), P(LWX, LW2, lzA), P(LWX, LW2, lzB), P(LWX, LW1, lzB),
-             'rgba(196,222,242,' + (0.20 * la).toFixed(3) + ')', 1);
+      var lG1 = P(LWX, LW1, lzA), lG2 = P(LWX, LW2, lzA), lG3 = P(LWX, LW2, lzB), lG4 = P(LWX, LW1, lzB);
+      quad4p(lG1, lG2, lG3, lG4, 'rgba(196,222,242,' + (0.20 * la).toFixed(3) + ')', 1);
+      glassSheen(lG1, lG2, lG3, lG4, la * 0.9);
       quadZ(LWX, LW2 - LWB, LWX, LW2, lzA, lzB, LWC, 1);
       quadZ(LWX, LW1, LWX, LW1 + LWB, lzA, lzB, LWC, 1);
       var lwp = Math.floor((game.dist + lzA) / 2.6) * 2.6;
@@ -689,10 +739,12 @@ function drawPlatform(){
       var gf = fog((gza + gzb) * 0.5), ga = 1 - gf * 0.85;
       // 两扇玻璃（中间一道竖框，看起来像对开门）
       var gmid = (gza + gzb) / 2;
-      quad4p(P(5.597, GW1, gza), P(5.597, GW2, gza), P(5.597, GW2, gmid), P(5.597, GW1, gmid),
-             'rgba(196,222,242,' + (0.22 * ga).toFixed(3) + ')', 1);
-      quad4p(P(5.597, GW1, gmid), P(5.597, GW2, gmid), P(5.597, GW2, gzb), P(5.597, GW1, gzb),
-             'rgba(196,222,242,' + (0.22 * ga).toFixed(3) + ')', 1);
+      var gA1 = P(5.597, GW1, gza), gA2 = P(5.597, GW2, gza), gA3 = P(5.597, GW2, gmid), gA4 = P(5.597, GW1, gmid);
+      quad4p(gA1, gA2, gA3, gA4, 'rgba(196,222,242,' + (0.22 * ga).toFixed(3) + ')', 1);
+      glassSheen(gA1, gA2, gA3, gA4, ga);
+      var gB1 = P(5.597, GW1, gmid), gB2 = P(5.597, GW2, gmid), gB3 = P(5.597, GW2, gzb), gB4 = P(5.597, GW1, gzb);
+      quad4p(gB1, gB2, gB3, gB4, 'rgba(196,222,242,' + (0.22 * ga).toFixed(3) + ')', 1);
+      glassSheen(gB1, gB2, gB3, gB4, ga);
       // 黑框：上、下、左、右、中
       quadZ(5.594, GW2 - GWB, 5.594, GW2, gza, gzb, GWC, 1);
       quadZ(5.594, GW1, 5.594, GW1 + GWB, gza, gzb, GWC, 1);
@@ -898,6 +950,11 @@ function drawScreenDoors(){
     if (w >= stE - 2 * PW - 0.02 && OVST){
       // 地面上：同样是同高黑框透明玻璃
       plane(PX, GY1 - 0.03, GY2, z1, z2, 'rgba(196,222,242,0.20)', al, null);
+      {
+        var sG1 = P(PX, GY1 - 0.03, z1), sG2 = P(PX, GY1 - 0.03, z2),
+            sG3 = P(PX, GY2, z2), sG4 = P(PX, GY2, z1);
+        glassSheen(sG1, sG2, sG3, sG4, al * 0.95);
+      }
       plane(PX, GY2 - 0.075, GY2, z1, z2, '#0a0c10', al, null);
       plane(PX, GY1 - 0.03, GY1 + 0.045, z1, z2, '#0a0c10', al, null);
       plane(PX, GY1 - 0.03, GY2, z1, z1 + 0.09, '#0a0c10', al, null);
@@ -973,6 +1030,8 @@ function drawScreenDoors(){
       } else {
         plane(PX, GY1, GY2, za, zb, GLASS, a2 * 0.35, null);               // 固定扇玻璃：极淡，绝大部分透出去
       }
+      var qA = P(PX, GY2, za), qB = P(PX, GY2, zb), qC = P(PX, GY1, zb), qD = P(PX, GY1, za);
+      glassSheen(qA, qB, qC, qD, a2 * (moving ? 0.95 : 0.8));
       plane(PX, GY2 - BARP, GY2, za, zb, CB, a2, null);                    // 上框
       plane(PX, GY1, GY1 + BARP, za, zb, CB, a2, null);                    // 下框
       plane(PX, GY1, GY2, za, za + 0.052, CB, a2, null);                   // 左框
@@ -1141,13 +1200,26 @@ function drawWorld(){
     ctx.clip();
     var pat = concretePattern();
     if (pat){
-      ctx.globalAlpha = 0.13;
-      ctx.fillStyle = pat;
       var ox = -((game.dist * 13) % 160), oy = -((game.dist * 4) % 160);
+      /* 细颗粒 */
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = pat;
+      ctx.save();
       ctx.translate(ox, oy);
       ctx.fillRect(-ox - 240, -oy - 240, gW + 480, gH + 480);
+      ctx.restore();
+      /* 大块粗斑（同一个纹理放大 1.7 倍再铺一层，做出高低不平的粗糙面） */
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = pat;
+      ctx.save();
+      var k2 = 1.7;
+      ctx.translate(-((game.dist * 13) % (160 * k2)), -((game.dist * 4) % (160 * k2)));
+      ctx.scale(k2, k2);
+      ctx.fillRect(-200, -200, (gW + 400) / k2, (gH + 400) / k2);
+      ctx.restore();
     }
     ctx.restore();
+    drawWallCracks();
     // 快到洞口时隧道里会被外面的日光提亮
     var rk = rampAt(game.dist + 2);
     var dk = rk ? 1 - 0.62 * clamp((rk.k - 0.42) / 0.58, 0, 1) : 1;
