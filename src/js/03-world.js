@@ -19,7 +19,9 @@ function drawBands(){
     var pB = profAt(game.dist + zF);     // 远端环断面
     f = fog(zN);
     /* 明暗按世界里程做连续变化（而非按序号奇偶跳变），彻底消除低速时的明暗闪烁 */
-    var sh2 = 1 + 0.06 * Math.cos((game.dist + zN) * Math.PI / RS);
+    var ww = game.dist + zN;
+    var sh2 = 1 + 0.045 * Math.cos(ww * 0.91) + 0.030 * Math.cos(ww * 2.31 + 1.7)
+                  + 0.018 * Math.cos(ww * 4.90 + 0.4);     // 多层噪声 → 水泥的斑驳
     col = mix([Math.min(255, WALL_N[0] * sh2), Math.min(255, WALL_N[1] * sh2), Math.min(255, WALL_N[2] * sh2)], WALL_F, f);
 
     p = P(pA[0][0], pA[0][1], zN);
@@ -75,6 +77,27 @@ function drawBands(){
         ctx.lineTo(p[0], p[1]);
       }
       ctx.stroke();
+    }
+
+    /* 水泥斑块：贴在壁面上的一小块深浅，打破均匀的塑料感 */
+    if (!isSta){
+      var hs = Math.abs(Math.sin(ww * 7.13) * Math.cos(ww * 2.90 + 0.70));
+      if (hs > 0.40){
+        var jb0 = 2 + Math.floor(hs * 8);
+        var jb1 = Math.min(PN - 1, jb0 + 2);
+        var q1 = P(pA[jb0][0], pA[jb0][1], zN);
+        var q2 = P(pA[jb1][0], pA[jb1][1], zN);
+        var q3 = P(pB[jb1][0], pB[jb1][1], zF);
+        var q4 = P(pB[jb0][0], pB[jb0][1], zF);
+        ctx.beginPath();
+        ctx.moveTo(q1[0], q1[1]); ctx.lineTo(q2[0], q2[1]);
+        ctx.lineTo(q3[0], q3[1]); ctx.lineTo(q4[0], q4[1]);
+        ctx.closePath();
+        ctx.globalAlpha = 1 - f * 0.8;
+        ctx.fillStyle = hs > 0.68 ? 'rgba(10,11,12,0.22)' : 'rgba(196,196,190,0.09)';
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
     }
   }
 }
@@ -578,6 +601,31 @@ function drawPlatform(){
     quadZ(2.86, 0.958, 3.24, 0.958, z, z2, YEL, sh);             // 安全线
   }
 
+  /* 台面抛光：一条顺着进深方向的高光带（白瓷砖的镜面感） */
+  var gzA = Math.max(zA, 1.0), gzB = Math.min(zB, 40);
+  if (gzB > gzA + 0.4){
+    var fz = Math.max(gzA, 3.6);
+    var gl0 = P(2.80, 0.952, fz), gl1 = P(5.60, 0.952, fz);
+    var gfa = 1 - fog(fz) * 0.9;
+    var grd = ctx.createLinearGradient(gl0[0], gl0[1], gl1[0], gl1[1]);
+    grd.addColorStop(0.00, 'rgba(255,255,255,0.00)');
+    grd.addColorStop(0.20, 'rgba(255,255,255,' + (0.38 * gfa).toFixed(3) + ')');
+    grd.addColorStop(0.44, 'rgba(255,255,255,' + (0.06 * gfa).toFixed(3) + ')');
+    grd.addColorStop(0.72, 'rgba(120,138,156,' + (0.10 * gfa).toFixed(3) + ')');
+    grd.addColorStop(1.00, 'rgba(120,138,156,0.00)');
+    var f1 = P(2.80, 0.952, gzA), f2 = P(5.60, 0.952, gzA),
+        f3 = P(5.60, 0.952, gzB), f4 = P(2.80, 0.952, gzB);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(f1[0], f1[1]); ctx.lineTo(f2[0], f2[1]);
+    ctx.lineTo(f3[0], f3[1]); ctx.lineTo(f4[0], f4[1]);
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, gW, gH);
+    ctx.restore();
+  }
+
   /* 露天站临轨道一侧也用黑框玻璃封起来（在屏蔽门内侧，保证四周不镂空） */
   if (OVST){
     var LW1 = 0.952, LW2 = GWTOP, LWX = 2.772, LWB = 0.075, LWC = [12, 14, 18];
@@ -623,6 +671,30 @@ function drawPlatform(){
     }
   }
 
+  /* 墙面釉面：上亮下暗的一道柔和高光（瓷砖的反光） */
+  if (!OVST){
+    var wzB = Math.min(zB, 42), wzA = Math.max(zA, 0.9);
+    if (wzB > wzA + 0.4){
+      var wtop = P(5.598, 2.93, wzA), wbot = P(5.598, 0.96, wzA);
+      var wga = 1 - fog(wzA) * 0.9;
+      var wgr = ctx.createLinearGradient(wtop[0], wtop[1], wbot[0], wbot[1]);
+      wgr.addColorStop(0.00, 'rgba(255,255,255,' + (0.20 * wga).toFixed(3) + ')');
+      wgr.addColorStop(0.42, 'rgba(255,255,255,' + (0.03 * wga).toFixed(3) + ')');
+      wgr.addColorStop(1.00, 'rgba(96,112,130,' + (0.12 * wga).toFixed(3) + ')');
+      var w1 = P(5.594, 2.93, wzA), w2 = P(5.594, 0.96, wzA),
+          w3 = P(5.594, 0.96, wzB), w4 = P(5.594, 2.93, wzB);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(w1[0], w1[1]); ctx.lineTo(w2[0], w2[1]);
+      ctx.lineTo(w3[0], w3[1]); ctx.lineTo(w4[0], w4[1]);
+      ctx.closePath();
+      ctx.clip();
+      ctx.fillStyle = wgr;
+      ctx.fillRect(0, 0, gW, gH);
+      ctx.restore();
+    }
+  }
+
   /* 瓷砖缝与墙缝：全部按世界里程取样，逐段按距离淡出
      —— 不能整条一次画完，否则接缝会跟着镜头一起“飘” */
   ctx.lineWidth = 1;
@@ -638,9 +710,13 @@ function drawPlatform(){
         var z2x = Math.min(wv2 + SEG - game.dist, seMax);
         if (z2x <= z1) continue;
         var pa = P(sx, 0.955, z1), pb = P(sx, 0.955, z2x);
-        ctx.globalAlpha = 0.36 * (1 - fog((z1 + z2x) * 0.5));
-        ctx.strokeStyle = '#7e8c9c';
+        ctx.globalAlpha = 0.22 * (1 - fog((z1 + z2x) * 0.5));
+        ctx.strokeStyle = '#93a2b1';
         ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
+        /* 釉面倒边：缝旁 1px 的高光 */
+        ctx.globalAlpha = 0.20 * (1 - fog((z1 + z2x) * 0.5));
+        ctx.strokeStyle = '#ffffff';
+        ctx.beginPath(); ctx.moveTo(pa[0] - 1.2, pa[1]); ctx.lineTo(pb[0] - 1.2, pb[1]); ctx.stroke();
       }
     }
 
@@ -652,9 +728,12 @@ function drawPlatform(){
       var gapPx = 0.70 * FOCAL / (zz * zz) * (CAMY - 0.95);
       if (gapPx < 1.1) continue;                    // 太密就不画，避免摩尔纹
       var c1 = P(2.80, 0.955, zz), c2 = P(5.60, 0.955, zz);
-      ctx.globalAlpha = 0.34 * (1 - fog(zz)) * clamp((gapPx - 1.1) / 1.6, 0, 1);
-      ctx.strokeStyle = '#7e8c9c';
+      ctx.globalAlpha = 0.20 * (1 - fog(zz)) * clamp((gapPx - 1.1) / 1.6, 0, 1);
+      ctx.strokeStyle = '#93a2b1';
       ctx.beginPath(); ctx.moveTo(c1[0], c1[1]); ctx.lineTo(c2[0], c2[1]); ctx.stroke();
+      ctx.globalAlpha = 0.18 * (1 - fog(zz)) * clamp((gapPx - 1.1) / 1.6, 0, 1);
+      ctx.strokeStyle = '#ffffff';
+      ctx.beginPath(); ctx.moveTo(c1[0], c1[1] + 1.2); ctx.lineTo(c2[0], c2[1] + 1.2); ctx.stroke();
     }
 
     // 白墙漆的竖向分缝（世界里程固定，露天为玻璃墙不画）

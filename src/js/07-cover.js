@@ -126,16 +126,31 @@ function coverPaintBG(g, R, J){
   fg.addColorStop(0.55, 'rgba(206,215,222,0.95)');
   fg.addColorStop(1, 'rgba(158,170,180,0.95)');
   quad(fN, fF, nF, nN, fg, null);
-  g.strokeStyle = 'rgba(124,138,150,0.42)';
-  g.lineWidth = 1;
+  /* 砖缝 + 缝旁的一道釉面倒边（白瓷砖的瓷感） */
   for (var z = 0.9; z < 74; z += 1.35){
     var l1 = P(-1.05, 0, z), l2 = P(5.0, 0, z);
+    g.strokeStyle = 'rgba(120,134,148,0.40)';
+    g.lineWidth = 1;
     g.beginPath(); g.moveTo(l1[0], l1[1]); g.lineTo(l2[0], l2[1]); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.34)';
+    g.beginPath(); g.moveTo(l1[0], l1[1] + 1.3); g.lineTo(l2[0], l2[1] + 1.3); g.stroke();
   }
   for (var xw = -1.05; xw <= 5.0; xw += 1.05){
     var m1 = P(xw, 0, ZN), m2 = P(xw, 0, 74);
+    g.strokeStyle = 'rgba(120,134,148,0.38)';
+    g.lineWidth = 1;
     g.beginPath(); g.moveTo(m1[0], m1[1]); g.lineTo(m2[0], m2[1]); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.30)';
+    g.beginPath(); g.moveTo(m1[0] + 1.2, m1[1]); g.lineTo(m2[0] + 1.2, m2[1]); g.stroke();
   }
+  /* 地面高光：靠窗一侧的一条柔光，强化抛光砖的镜面感 */
+  var shN = P(-1.05, 0, ZN), shF = P(-1.05, 0, 30);
+  var sheen = g.createLinearGradient(fN[0], fN[1], nN[0], nN[1]);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.00)');
+  sheen.addColorStop(0.35, 'rgba(255,255,255,0.16)');
+  sheen.addColorStop(0.75, 'rgba(255,255,255,0.05)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0.00)');
+  quad(P(-1.05, 0.008, 74), P(5.0, 0.008, 74), P(5.0, 0.008, ZN), P(-1.05, 0.008, ZN), sheen, null);
   /* 黄色安全线 */
   quad(P(-1.05, 0.01, 74), P(-0.86, 0.01, 74), P(-0.86, 0.01, ZN), P(-1.05, 0.01, ZN), 'rgba(216,170,62,0.9)');
   quad(P(-0.86, 0.01, 74), P(-0.80, 0.01, 74), P(-0.80, 0.01, ZN), P(-0.86, 0.01, ZN), 'rgba(90,96,102,0.6)');

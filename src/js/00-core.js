@@ -131,7 +131,7 @@ function profAt(w){
   return out;
 }
 
-var WALL_N = [46, 52, 62], WALL_F = [7, 9, 12];
+var WALL_N = [54, 53, 50], WALL_F = [8, 9, 11];   // 水泥灰（不再偏蓝）
 
 var RAIL_N = [186, 196, 212], RAIL_F = [18, 21, 26];
 
