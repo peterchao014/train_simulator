@@ -1,110 +1,96 @@
 /* 地铁驾驶模拟器 · 模块：03-world.js */
 'use strict';
 
+/* 洞壁受光强度：距离越远越暗，靠近灯具处被提亮（全部连续，不产生分界） */
+function wallLit(z){
+  var amb = 0.30 + 0.56 * Math.exp(-z / 17);
+  var LS = 6.0;
+  var lampZ = Math.round((game.dist + z - 3) / LS) * LS + 3 - game.dist;
+  var d = z - lampZ;
+  var pool = 0.30 * Math.exp(-(d * d) / 13.0);
+  return clamp(amb + pool, 0, 1);
+}
+
+var WALL_LIT = [132, 142, 160];   // 被灯光照到时的洞壁色
+
+function wallLitColor(b){ return mix(WALL_F, WALL_LIT, clamp(b, 0, 1)); }
+
 function drawBands(){
-  var RS = 2.2;
-  var baseK = Math.floor(game.dist / RS);
-  var zs = [], k, z;
-  for (k = 0; k < 40; k++){
-    z = (baseK + k) * RS - game.dist;
-    if (z > 1.05) zs.push(z);
-    if (z > 80) break;
-  }
-  if (zs.length && zs[0] > 1.35) zs.unshift(1.15);
+  /* 洞体只填一整块面，不切片、不描边，所以完全没有分界线；
+     立体感由“以灭点为圆心的光渐变 + 拱顶背光 + 灯具柔光”堆出来。 */
+  var zN = 1.06, zF = 80;
+  var pA = profAt(game.dist + zN);
 
-  var i, j, p, f, col, lw;
-  for (i = zs.length - 2; i >= 0; i--){
-    var zN = zs[i], zF = zs[i + 1];
-    var pA = profAt(game.dist + zN);     // 近端环断面
-    var pB = profAt(game.dist + zF);     // 远端环断面
-    f = fog(zN);
-    /* 明暗按世界里程做连续变化（而非按序号奇偶跳变），彻底消除低速时的明暗闪烁 */
-    var sh2 = 1 + 0.06 * Math.cos((game.dist + zN) * Math.PI / RS);
-    col = mix([Math.min(255, WALL_N[0] * sh2), Math.min(255, WALL_N[1] * sh2), Math.min(255, WALL_N[2] * sh2)], WALL_F, f);
-
-    p = P(pA[0][0], pA[0][1], zN);
+  function cavityPath(prof, z){
+    var j, p;
     ctx.beginPath();
+    p = P(prof[0][0], prof[0][1], z);
     ctx.moveTo(p[0], p[1]);
     for (j = 1; j < PN; j++){
-      p = P(pA[j][0], pA[j][1], zN);
-      ctx.lineTo(p[0], p[1]);
-    }
-    for (j = PN - 1; j >= 0; j--){
-      p = P(pB[j][0], pB[j][1], zF);
+      p = P(prof[j][0], prof[j][1], z);
       ctx.lineTo(p[0], p[1]);
     }
     ctx.closePath();
-    ctx.fillStyle = col;
-    ctx.fill();
-
-    // 环肋（管片接缝）；站台段的凹槽轮廓弱化处理，避免视觉杂乱
-    var isSta = (pA === PROF_S);
-    lw = clamp(0.10 * FOCAL / zN, 1, 7);
-    ctx.lineWidth = lw;
-    ctx.strokeStyle = mix([118, 132, 150], [10, 12, 16], f);
-
-    if (isSta){
-      // 拱部与左侧边台：正常亮度
-      p = P(pA[0][0], pA[0][1], zN);
-      ctx.beginPath();
-      ctx.moveTo(p[0], p[1]);
-      for (j = 1; j <= 12; j++){
-        p = P(pA[j][0], pA[j][1], zN);
-        ctx.lineTo(p[0], p[1]);
-      }
-      ctx.stroke();
-
-      // 右侧站台凹槽：弱化
-      ctx.globalAlpha = 0.42;
-      ctx.lineWidth = Math.max(1, lw * 0.7);
-      p = P(pA[12][0], pA[12][1], zN);
-      ctx.beginPath();
-      ctx.moveTo(p[0], p[1]);
-      for (j = 13; j < PN; j++){
-        p = P(pA[j][0], pA[j][1], zN);
-        ctx.lineTo(p[0], p[1]);
-      }
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    } else {
-      p = P(pA[0][0], pA[0][1], zN);
-      ctx.beginPath();
-      ctx.moveTo(p[0], p[1]);
-      for (j = 1; j < PN; j++){
-        p = P(pA[j][0], pA[j][1], zN);
-        ctx.lineTo(p[0], p[1]);
-      }
-      ctx.stroke();
-    }
-  }
-}
-
-function drawWallLines(){
-  var zs = [], z = 1.18;
-  while (z < 82){ zs.push(z); z *= 1.075; }
-  var i, p, w, pen, inZone, l;
-
-  var LINE_R = [ { x:3.21, y:0.55 }, { x:3.03, y:2.40 }, { x:2.74, y:3.15 } ];
-  var LINE_L = [ { x:-3.03, y:2.40 }, { x:-2.74, y:3.15 } ];
-
-  function strokeLine(x, y, skipZone){
-    ctx.beginPath();
-    pen = false;
-    for (i = 0; i < zs.length; i++){
-      w = game.dist + zs[i];
-      inZone = (w >= stS && w <= stE);
-      if (skipZone && inZone){ pen = false; continue; }
-      p = P(x, y, zs[i]);
-      if (!pen){ ctx.moveTo(p[0], p[1]); pen = true; }
-      else ctx.lineTo(p[0], p[1]);
-    }
-    ctx.strokeStyle = 'rgba(155,180,205,0.10)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
   }
 
-  for (l = 0; l < LINE_R.length; l++) strokeLine(LINE_R[l].x, LINE_R[l].y, false);
-  for (l = 0; l < LINE_L.length; l++) strokeLine(LINE_L[l].x, LINE_L[l].y, true);
+  // 光从近处往深处衰减：灭点最暗，越靠近镜头越亮
+  var far = P(0, 1.85, zF);
+  var rad = Math.max(gW, gH) * 0.52;
+  var rg = ctx.createRadialGradient(far[0], far[1], 0, far[0], far[1], rad);
+  rg.addColorStop(0.000, 'rgb(8,10,14)');
+  rg.addColorStop(0.140, 'rgb(30,35,44)');
+  rg.addColorStop(0.300, 'rgb(62,70,84)');
+  rg.addColorStop(0.480, 'rgb(92,102,119)');
+  rg.addColorStop(0.680, 'rgb(112,124,142)');
+  rg.addColorStop(0.850, 'rgb(126,138,156)');
+  rg.addColorStop(1.000, 'rgb(140,152,170)');
+  cavityPath(pA, zN);
+  ctx.fillStyle = rg;
+  ctx.fill();
+
+  var tun = 1 - clamp(envAt(game.dist + 2), 0, 1);
+  if (tun > 0.02){
+    /* 拱顶背光：越往上越暗，塑造圆弧的转折 */
+    var vg = ctx.createLinearGradient(0, cyS - gH * 0.48, 0, cyS + gH * 0.14);
+    vg.addColorStop(0, 'rgba(0,0,0,' + (0.46 * tun).toFixed(3) + ')');
+    vg.addColorStop(0.40, 'rgba(0,0,0,' + (0.12 * tun).toFixed(3) + ')');
+    vg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, gW, gH);
+
+    /* 每盏侧墙灯的柔光，让弧面上出现明确的高光带 */
+    var LS = 6.0, bK = Math.floor(game.dist / LS), kk, lz, lp, lr, fade, near;
+    ctx.globalCompositeOperation = 'lighter';
+    for (kk = 0; kk < 12; kk++){
+      lz = (bK + kk) * LS + 3 - game.dist;
+      if (lz < 1.5 || lz > 52) continue;
+      fade = 1 - fog(lz) * 0.85;
+      near = clamp((lz - 1.5) / 3.4, 0, 1);
+      lp = P(LAMP_X, LAMP_CY - 0.15, lz);
+      lr = 2.0 * FOCAL / lz;
+      ctx.globalAlpha = 0.18 * fade * near * tun;
+      ctx.drawImage(glowSprite, lp[0] - lr * 1.2, lp[1] - lr * 1.35,
+                    lr * 2.4, lr * 2.7);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+
+    /* 快到洞口时，外面的日光把洞壁整体带亮 */
+    var rk0 = rampAt(game.dist + 2);
+    if (rk0){
+      var dl = clamp((rk0.k - 0.35) / 0.65, 0, 1);
+      if (dl > 0.02){
+        var lg2 = ctx.createRadialGradient(cxS, cyS - gH * 0.02, 0,
+                                           cxS, cyS - gH * 0.02, gW * 0.46);
+        lg2.addColorStop(0, 'rgba(206,228,246,' + (0.30 * dl * tun).toFixed(3) + ')');
+        lg2.addColorStop(1, 'rgba(206,228,246,0)');
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = lg2;
+        ctx.fillRect(0, 0, gW, gH);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+  }
 }
 
 function drawFloor(){
@@ -122,11 +108,36 @@ function drawFloor(){
   }
   ctx.closePath();
   var g = ctx.createLinearGradient(0, gH, 0, cyS - gH * 0.05);
-  g.addColorStop(0, '#2b313a');
-  g.addColorStop(0.55, '#151a20');
-  g.addColorStop(1, '#080a0e');
+  g.addColorStop(0, '#3a414b');
+  g.addColorStop(0.55, '#1d232b');
+  g.addColorStop(1, '#0b0e13');
   ctx.fillStyle = g;
   ctx.fill();
+
+  /* 地面同样吃光：灯下的光斑 + 近处整体被照亮，让地板不再是死黑一块 */
+  var tun = 1 - clamp(envAt(game.dist + 2), 0, 1);
+  if (tun > 0.02){
+    var LS = 6.0, bK = Math.floor(game.dist / LS), kk, lz, fp, fr;
+    ctx.globalCompositeOperation = 'lighter';
+    for (kk = 0; kk < 12; kk++){
+      lz = (bK + kk) * LS + 3 - game.dist;
+      if (lz < 1.3 || lz > 46) continue;
+      fp = P(-0.55, 0.02, lz);
+      fr = 2.30 * FOCAL / lz;
+      ctx.globalAlpha = 0.20 * (1 - fog(lz) * 0.78) *
+                        clamp((lz - 1.3) / 3.2, 0, 1) * tun;
+      ctx.drawImage(glowSprite, fp[0] - fr * 1.55, fp[1] - fr * 0.52,
+                    fr * 3.1, fr * 1.04);
+    }
+    // 近处地面整体提亮（灯在头顶，越靠车头越亮）
+    var fg = ctx.createLinearGradient(0, cyS, 0, gH);
+    fg.addColorStop(0, 'rgba(122,136,156,0)');
+    fg.addColorStop(1, 'rgba(126,140,160,' + (0.26 * tun).toFixed(3) + ')');
+    ctx.fillStyle = fg;
+    ctx.fillRect(0, cyS, gW, gH - cyS);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
 }
 
 /* 应急人行边台（左侧墙面凸出的小平台，站台段被站台取代） */
@@ -196,28 +207,69 @@ function drawTies(){
   }
 }
 
+/* 钢轨：带轨头厚度、轨腰立面、轨底基座，两侧对称 */
+
 function drawRails(){
-  var zs = [], z = 1.12, k;
-  while (z < 86){ zs.push(z); z *= 1.062; }
-  var side, i, f, zA, zB, a1, a2, b1, b2, railW = 0.038;
+  /* 整条连续绘制（一段一条带），亮度用近→远的线性渐变，避免一节一节的阶梯感 */
+  var ZS = [1.05, 1.18, 1.35, 1.6, 1.95, 2.4, 3.0, 3.8, 4.9, 6.2, 8.0, 10.5, 14, 19, 26, 36, 50, 70, 92];
+  var HW = 0.058;      // 轨头半宽（轨头宽约 11.6cm）
+  var WY = 0.150;      // 轨头顶面高（15cm）
+  var WY2 = 0.010;     // 轨底落地点
+  var side, k, cxs, xIn, zA, zB, grad, ptsA, ptsB;
+
+  function bandPoly(pL, pR, cNear, cMid, cFar){
+    // pL / pR：同一侧左右两条折线（近→远），拼成一个长条面
+    var i, a, b;
+    ctx.beginPath();
+    a = pL[0]; ctx.moveTo(a[0], a[1]);
+    for (i = 1; i < pL.length; i++){ b = pL[i]; ctx.lineTo(b[0], b[1]); }
+    for (i = pR.length - 1; i >= 0; i--){ b = pR[i]; ctx.lineTo(b[0], b[1]); }
+    ctx.closePath();
+    var an = pL[0], af = pL[pL.length - 1];
+    grad = ctx.createLinearGradient(an[0], an[1], af[0], af[1]);
+    grad.addColorStop(0, cNear);
+    grad.addColorStop(0.30, cMid);
+    grad.addColorStop(1, cFar);
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
   for (side = -1; side <= 1; side += 2){
-    var cxs = 0.7175 * side;
-    for (i = 0; i < zs.length - 1; i++){
-      zA = zs[i]; zB = zs[i + 1];
-      f = fog(zA);
-      a1 = P(cxs - railW, 0.14, zA);
-      a2 = P(cxs + railW, 0.14, zA);
-      b1 = P(cxs + railW, 0.14, zB);
-      b2 = P(cxs - railW, 0.14, zB);
-      ctx.beginPath();
-      ctx.moveTo(a1[0], a1[1]);
-      ctx.lineTo(a2[0], a2[1]);
-      ctx.lineTo(b1[0], b1[1]);
-      ctx.lineTo(b2[0], b2[1]);
-      ctx.closePath();
-      ctx.fillStyle = mix(RAIL_N, RAIL_F, f);
-      ctx.fill();
+    cxs = 0.7175 * side;
+    xIn = cxs - HW * side;                 // 朝线路中心的那一侧
+
+    /* 1）轨底基座：略宽的暗色带，压在道床上 */
+    ptsA = []; ptsB = [];
+    for (k = 0; k < ZS.length; k++){
+      ptsA.push(P(cxs - 0.086, 0.006, ZS[k]));
+      ptsB.push(P(cxs + 0.086, 0.006, ZS[k]));
     }
+    bandPoly(ptsA, ptsB, 'rgb(52,56,64)', 'rgb(24,27,33)', 'rgb(9,11,16)');
+
+    /* 2）轨腰立面：竖向高度 14cm，越近越厚实 */
+    ptsA = []; ptsB = [];
+    for (k = 0; k < ZS.length; k++){
+      ptsA.push(P(xIn, WY, ZS[k]));
+      ptsB.push(P(xIn, WY2, ZS[k]));
+    }
+    bandPoly(ptsA, ptsB, 'rgb(158,168,183)', 'rgb(96,105,120)', 'rgb(20,24,30)');
+
+    /* 3）轨头顶面：受光的亮面，近处银亮 */
+    ptsA = []; ptsB = [];
+    for (k = 0; k < ZS.length; k++){
+      ptsA.push(P(cxs - HW, WY, ZS[k]));
+      ptsB.push(P(cxs + HW, WY, ZS[k]));
+    }
+    bandPoly(ptsA, ptsB, 'rgb(236,242,250)', 'rgb(186,196,212)', 'rgb(46,52,62)');
+
+    /* 4）轨头内侧高光棱 */
+    var hw = 0.015;
+    ptsA = []; ptsB = [];
+    for (k = 0; k < ZS.length; k++){
+      ptsA.push(P(xIn, WY - 0.0015, ZS[k]));
+      ptsB.push(P(xIn - hw * side, WY - 0.0015, ZS[k]));
+    }
+    bandPoly(ptsA, ptsB, 'rgba(248,252,255,0.98)', 'rgba(196,206,220,0.55)', 'rgba(120,132,148,0.10)');
   }
 }
 
@@ -998,14 +1050,13 @@ function drawWorld(){
   OVST = (over >= 0.9);
   function drawTunnelScene(){
     drawBands();
-    drawWallLines();
     // 快到洞口时隧道里会被外面的日光提亮
     var rk = rampAt(game.dist + 2);
     var dk = rk ? 1 - 0.62 * clamp((rk.k - 0.42) / 0.58, 0, 1) : 1;
     var wg = ctx.createLinearGradient(0, cyS - gH * 0.36, 0, gH);
-    wg.addColorStop(0, 'rgba(120,150,180,0.12)');
-    wg.addColorStop(0.45, 'rgba(0,0,0,' + (0.10 * dk).toFixed(3) + ')');
-    wg.addColorStop(1, 'rgba(0,0,0,' + (0.62 * dk).toFixed(3) + ')');
+    wg.addColorStop(0, 'rgba(120,150,180,0.10)');
+    wg.addColorStop(0.45, 'rgba(0,0,0,' + (0.08 * dk).toFixed(3) + ')');
+    wg.addColorStop(1, 'rgba(0,0,0,' + (0.24 * dk).toFixed(3) + ')');
     ctx.fillStyle = wg;
     ctx.fillRect(0, 0, gW, gH);
   }
@@ -1049,8 +1100,8 @@ function drawWorld(){
   // 隧道深处压暗，强化纵深感
   if (over < 0.25){
     var dg = ctx.createRadialGradient(cxS, cyS, 0, cxS, cyS, gH * 0.34);
-    dg.addColorStop(0, 'rgba(0,0,0,' + (0.55 * (1 - over * 2.2 < 0 ? 0 : 1 - over * 2.2)).toFixed(2) + ')');
-    dg.addColorStop(0.55, 'rgba(0,0,0,0.20)');
+    dg.addColorStop(0, 'rgba(0,0,0,' + (0.34 * (1 - over * 2.2 < 0 ? 0 : 1 - over * 2.2)).toFixed(2) + ')');
+    dg.addColorStop(0.55, 'rgba(0,0,0,0.12)');
     dg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = dg;
     ctx.fillRect(0, 0, gW, gH);
