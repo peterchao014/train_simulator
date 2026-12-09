@@ -1,10 +1,13 @@
 /* 地铁驾驶模拟器 · 模块：03-world.js */
 'use strict';
 
+/* 隧道灯具的纵向间距（米）：相邻两盏灯的距离 */
+var LAMP_GAP = 9.0;
+
 /* 洞壁受光强度：距离越远越暗，靠近灯具处被提亮（全部连续，不产生分界） */
 function wallLit(z){
   var amb = 0.30 + 0.56 * Math.exp(-z / 17);
-  var LS = 6.0;
+  var LS = LAMP_GAP;
   var lampZ = Math.round((game.dist + z - 3) / LS) * LS + 3 - game.dist;
   var d = z - lampZ;
   var pool = 0.30 * Math.exp(-(d * d) / 13.0);
@@ -59,7 +62,7 @@ function drawBands(){
     ctx.fillRect(0, 0, gW, gH);
 
     /* 每盏侧墙灯的柔光，让弧面上出现明确的高光带 */
-    var LS = 6.0, bK = Math.floor(game.dist / LS), kk, lz, lp, lr, fade, near;
+    var LS = LAMP_GAP, bK = Math.floor(game.dist / LS), kk, lz, lp, lr, fade, near;
     ctx.globalCompositeOperation = 'lighter';
     for (kk = 0; kk < 12; kk++){
       lz = (bK + kk) * LS + 3 - game.dist;
@@ -117,7 +120,7 @@ function drawFloor(){
   /* 地面同样吃光：灯下的光斑 + 近处整体被照亮，让地板不再是死黑一块 */
   var tun = 1 - clamp(envAt(game.dist + 2), 0, 1);
   if (tun > 0.02){
-    var LS = 6.0, bK = Math.floor(game.dist / LS), kk, lz, fp, fr;
+    var LS = LAMP_GAP, bK = Math.floor(game.dist / LS), kk, lz, fp, fr;
     ctx.globalCompositeOperation = 'lighter';
     for (kk = 0; kk < 12; kk++){
       lz = (bK + kk) * LS + 3 - game.dist;
@@ -290,7 +293,7 @@ function wallLampQuad(x, y0, y1, zc, hz){
 }
 
 function drawLamps(){
-  var LS = 6.0, baseK = Math.floor(game.dist / LS), k, z, zs = [];
+  var LS = LAMP_GAP, baseK = Math.floor(game.dist / LS), k, z, zs = [];
   for (k = 0; k < 20; k++){
     z = (baseK + k) * LS + 3 - game.dist;
     if (z > 1.8 && z < 78) zs.push(z);
@@ -780,12 +783,15 @@ function drawScreenDoors(){
   var PW = 2.6, GY1 = 0.99, PX = 2.79;
   var GY2 = OVST ? 1.70 : 2.40, RY1 = GY2, RY2 = GY2 + 0.14;
   var TOPW = OVST ? 1.84 : 3.42;
+  var DT = 0.085;                    // 门框厚度（沿轨道横向，米）
+  var GT = 0.034;                    // 单层玻璃厚度
+  var PMV = PX + GT + 0.022;         // 活动扇所在的“后一层”：更靠站台，不会和固定扇重叠
   var zA = Math.max(stS + PLAT_IN, game.dist + 0.18) - game.dist;
   var zB = Math.min(stE, game.dist + 62) - game.dist;
   if (zB <= zA + 0.1) return;
 
   var wS = Math.floor((game.dist + zA) / PW) * PW;
-  var off = game.doorP * PW * 0.245;     // 单扇滑开行程（约藏进固定扇）
+  var off = game.doorP * PW * 0.245;     // 单扇滑开行程（约藏进固定扇后面）
 
   function plane(x, y1, y2, za, zb, fill, alpha, stroke){
     if (zb <= za + 0.02) return;
@@ -808,6 +814,24 @@ function drawScreenDoors(){
     }
   }
 
+  /* 带厚度的门框（方钢）：正面 + 朝镜头的厚度面 + 两个端断面 */
+  function boxBar(x0, y1, y2, za, zb, col, alpha, faceCol){
+    if (zb <= za + 0.02) return;
+    plane(x0, y1, y2, za, zb, col, alpha, null);
+    var yF = null;
+    if (y2 <= CAMY) yF = y2;                 // 在视线下方 → 露出顶面
+    else if (y1 >= CAMY) yF = y1;            // 在视线上方 → 露出底面
+    if (yF !== null){
+      quad4p(P(x0, yF, za), P(x0 + DT, yF, za), P(x0 + DT, yF, zb), P(x0, yF, zb),
+             faceCol || 'rgba(34,40,50,1)', alpha);
+    }
+    // 两端的断面（厚度最直观的地方）
+    quad4p(P(x0, y1, za), P(x0, y2, za), P(x0 + DT, y2, za), P(x0 + DT, y1, za),
+           'rgba(19,23,30,1)', alpha);
+    quad4p(P(x0, y1, zb), P(x0 + DT, y1, zb), P(x0 + DT, y2, zb), P(x0, y2, zb),
+           'rgba(19,23,30,1)', alpha);
+  }
+
   for (var w = wS; w < game.dist + zB; w += PW){
     var z1 = Math.max(w - game.dist, zA);
     var z2 = Math.min(w + PW - game.dist, zB);
@@ -819,7 +843,6 @@ function drawScreenDoors(){
 
     // 靠近停车标的两跨不设屏蔽门：整段换成白色瓷砖墙
     if (w >= stE - 2 * PW - 0.02 && OVST){
-      // 地面上：同样是同高黑框透明玻璃
       plane(PX, GY1 - 0.03, GY2, z1, z2, 'rgba(196,222,242,0.20)', al, null);
       plane(PX, GY2 - 0.075, GY2, z1, z2, '#0a0c10', al, null);
       plane(PX, GY1 - 0.03, GY1 + 0.045, z1, z2, '#0a0c10', al, null);
@@ -844,10 +867,10 @@ function drawScreenDoors(){
       continue;
     }
 
-    // 顶梁（黑色钢框）：地面上不要这根横杆，高度就停在门顶
-    if (!OVST) plane(PX, RY1, RY2, z1, z2, '#0a0c10', al, 'rgba(120,138,158,0.22)');
-    // 立柱
-    plane(PX, GY1 - 0.03, OVST ? GY2 : RY2, z1, z1 + 0.09, '#0a0c10', al, null);
+    // 顶梁（黑色钢框，带厚度）：地面上不要这根横杆，高度就停在门顶
+    if (!OVST) boxBar(PX, RY1, RY2, z1, z2, '#0a0c10', al, 'rgba(40,47,58,1)');
+    // 立柱（带厚度）
+    boxBar(PX, GY1 - 0.03, OVST ? GY2 : RY2, z1, z1 + 0.09, '#0a0c10', al, 'rgba(40,47,58,1)');
 
     // 门头上方的白色瓷砖封板：一直封到站台顶棚，填满缝隙
     if (!OVST){
@@ -857,7 +880,7 @@ function drawScreenDoors(){
     // 顶梁上方的小黄灯（长方形）：开门点亮、关门熄灭
     var midL = (z1 + z2) / 2;
     var lit = (!OVST) && (game.door === 'opening' || game.door === 'open');
-    var ia = near;                                  // 近处完全不透明，挡住背后站台顶灯
+    var ia = near;
     if (lit){
       var lg = P(PX, 2.635, midL);
       if (isFinite(lg[0])){
@@ -887,37 +910,52 @@ function drawScreenDoors(){
     // 每节 = 两端固定玻扇 + 中间一道对开活动门（黑框 + 透明玻璃）
     var DW = PW * 0.50, FW = (PW - DW) / 2;
     var GLASS = 'rgba(188,214,236,0.045)', CB = '#0a0c10', BARP = 0.075;
-    function leaf(za, zb, a2, moving){
+
+    function glassEdge(x0, za, zb, h1, h2, a2){
+      // 玻璃板本身的厚度（左右两个断面 + 顶端断面）
+      quad4p(P(x0, h1, za), P(x0 + GT, h1, za), P(x0 + GT, h2, za), P(x0, h2, za),
+             'rgba(206,226,244,0.18)', a2 * 0.9);
+      quad4p(P(x0, h1, zb), P(x0, h2, zb), P(x0 + GT, h2, zb), P(x0 + GT, h1, zb),
+             'rgba(206,226,244,0.18)', a2 * 0.9);
+      quad4p(P(x0, h2, za), P(x0 + GT, h2, za), P(x0 + GT, h2, zb), P(x0, h2, zb),
+             'rgba(222,238,252,0.14)', a2 * 0.9);
+    }
+
+    function leaf(x0, za, zb, a2, moving){
       if (zb <= za + 0.03) return;
       if (moving){
-        // 活动扇：偏灰的半透明门
-        plane(PX, GY1, GY2, za, zb, 'rgba(164,172,182,0.55)', a2 * 0.95, null);
-        plane(PX, GY1, GY2, za, zb, 'rgba(226,232,238,0.10)', a2, null);   // 一点高光
+        // 活动扇：偏灰的半透明门，位于固定扇后面一层
+        plane(x0, GY1, GY2, za, zb, 'rgba(164,172,182,0.55)', a2 * 0.95, null);
+        plane(x0, GY1, GY2, za, zb, 'rgba(226,232,238,0.10)', a2, null);
+        glassEdge(x0, za, zb, GY1 + BARP, GY2 - BARP, a2);
       } else {
-        plane(PX, GY1, GY2, za, zb, GLASS, a2 * 0.35, null);               // 固定扇玻璃：极淡，绝大部分透出去
+        plane(x0, GY1, GY2, za, zb, GLASS, a2 * 0.35, null);
+        glassEdge(x0, za, zb, GY1 + BARP, GY2 - BARP, a2 * 0.5);
       }
-      plane(PX, GY2 - BARP, GY2, za, zb, CB, a2, null);                    // 上框
-      plane(PX, GY1, GY1 + BARP, za, zb, CB, a2, null);                    // 下框
-      plane(PX, GY1, GY2, za, za + 0.052, CB, a2, null);                   // 左框
-      plane(PX, GY1, GY2, zb - 0.052, zb, CB, a2, null);                   // 右框
+      boxBar(x0, GY2 - BARP, GY2, za, zb, CB, a2, 'rgba(36,42,52,1)');    // 上框
+      boxBar(x0, GY1, GY1 + BARP, za, zb, CB, a2, 'rgba(36,42,52,1)');    // 下框
+      boxBar(x0, GY1, GY2, za, za + 0.052, CB, a2, 'rgba(30,35,44,1)');   // 左框
+      boxBar(x0, GY1, GY2, zb - 0.052, zb, CB, a2, 'rgba(30,35,44,1)');   // 右框
     }
-    // 固定扇
-    leaf(z1, z1 + FW, al * 0.95, false);
-    leaf(z2 - FW, z2, al * 0.95, false);
-    // 活动扇（偏灰半透明，随车门同步滑入固定扇后面）
-    leaf(z1 + FW - off, z1 + FW + DW / 2 - off, al, true);
-    leaf(z1 + FW + DW / 2 + off, z1 + FW + DW + off, al, true);
-    // 门洞两侧竖框
-    plane(PX, GY1, GY2, z1 + FW - 0.045, z1 + FW + 0.045, CB, al, null);
-    plane(PX, GY1, GY2, z2 - FW - 0.045, z2 - FW + 0.045, CB, al, null);
+
+    /* 先画后排：活动扇（更靠站台），随车门同步滑入固定扇后面 */
+    leaf(PMV, z1 + FW - off, z1 + FW + DW / 2 - off, al, true);
+    leaf(PMV, z1 + FW + DW / 2 + off, z1 + FW + DW + off, al, true);
+    /* 再画前排：固定扇盖在上一层 */
+    leaf(PX, z1, z1 + FW, al * 0.95, false);
+    leaf(PX, z2 - FW, z2, al * 0.95, false);
+
+    // 门洞两侧竖框（带厚度）
+    boxBar(PX, GY1, GY2, z1 + FW - 0.045, z1 + FW + 0.045, CB, al, 'rgba(40,47,58,1)');
+    boxBar(PX, GY1, GY2, z2 - FW - 0.045, z2 - FW + 0.045, CB, al, 'rgba(40,47,58,1)');
 
     // 合拢时两扇之间的中缝
     if (off < 0.08){
       var mid0 = z1 + FW + DW / 2;
-      plane(PX, GY1, GY2, mid0 - 0.03, mid0 + 0.03, '#0d1014', al * 0.85, null);
+      plane(PMV, GY1, GY2, mid0 - 0.03, mid0 + 0.03, '#0d1014', al * 0.85, null);
     }
-    // 下沿黑色挡板
-    plane(PX, 0.94, GY1, z1, z2, '#0a0c10', al, null);
+    // 下沿黑色挡板（带厚度）
+    boxBar(PX, 0.94, GY1, z1, z2, '#0a0c10', al, 'rgba(30,35,44,1)');
   }
 }
 
