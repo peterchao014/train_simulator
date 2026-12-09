@@ -909,7 +909,7 @@ function drawScreenDoors(){
 
     // 每节 = 两端固定玻扇 + 中间一道对开活动门（黑框 + 透明玻璃）
     var DW = PW * 0.50, FW = (PW - DW) / 2;
-    var GLASS = 'rgba(188,214,236,0.045)', CB = '#0a0c10', BARP = 0.075;
+    var GLASS = 'rgba(196,220,240,0.085)', CB = '#080a0e', BARP = 0.088;
 
     function glassEdge(x0, za, zb, h1, h2, a2){
       // 玻璃板本身的厚度（左右两个断面 + 顶端断面）
@@ -930,20 +930,22 @@ function drawScreenDoors(){
         glassEdge(x0, za, zb, GY1 + BARP, GY2 - BARP, a2);
       } else {
         plane(x0, GY1, GY2, za, zb, GLASS, a2 * 0.35, null);
-        glassEdge(x0, za, zb, GY1 + BARP, GY2 - BARP, a2 * 0.5);
+        glassEdge(x0, za, zb, GY1 + BARP, GY2 - BARP, a2 * 0.8);
       }
-      boxBar(x0, GY2 - BARP, GY2, za, zb, CB, a2, 'rgba(36,42,52,1)');    // 上框
-      boxBar(x0, GY1, GY1 + BARP, za, zb, CB, a2, 'rgba(36,42,52,1)');    // 下框
-      boxBar(x0, GY1, GY2, za, za + 0.052, CB, a2, 'rgba(30,35,44,1)');   // 左框
-      boxBar(x0, GY1, GY2, zb - 0.052, zb, CB, a2, 'rgba(30,35,44,1)');   // 右框
+      var fCol = moving ? 'rgba(36,42,52,1)' : 'rgba(16,20,27,1)';       // 固定扇的框更深
+      var sCol = moving ? 'rgba(30,35,44,1)' : 'rgba(12,15,21,1)';
+      boxBar(x0, GY2 - BARP, GY2, za, zb, CB, a2, fCol);    // 上框
+      boxBar(x0, GY1, GY1 + BARP, za, zb, CB, a2, fCol);    // 下框
+      boxBar(x0, GY1, GY2, za, za + 0.052, CB, a2, sCol);   // 左框
+      boxBar(x0, GY1, GY2, zb - 0.052, zb, CB, a2, sCol);   // 右框
     }
 
     /* 先画后排：活动扇（更靠站台），随车门同步滑入固定扇后面 */
     leaf(PMV, z1 + FW - off, z1 + FW + DW / 2 - off, al, true);
     leaf(PMV, z1 + FW + DW / 2 + off, z1 + FW + DW + off, al, true);
     /* 再画前排：固定扇盖在上一层 */
-    leaf(PX, z1, z1 + FW, al * 0.95, false);
-    leaf(PX, z2 - FW, z2, al * 0.95, false);
+    leaf(PX, z1, z1 + FW, al, false);
+    leaf(PX, z2 - FW, z2, al, false);
 
     // 门洞两侧竖框（带厚度）
     boxBar(PX, GY1, GY2, z1 + FW - 0.045, z1 + FW + 0.045, CB, al, 'rgba(40,47,58,1)');
