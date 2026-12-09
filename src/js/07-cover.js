@@ -233,11 +233,20 @@ var COVER_SD = { X: -1.00, Z0: 6, PITCH: 6.0, APER: 1.6, N: 11, TOP: 2.40 };
 function coverPaintFG(g, R, J){
   var P = J.P, poly = J.poly, quad = J.quad;
   var S = COVER_SD;
+  var FT = 0.09;      /* 门框厚度：朝站台方向延伸 */
+  /* 带厚度的方形门框：正面 + 背面 + 上下两个厚度面 */
+  function barBox(y1, y2, za, zb, col, back, capTop, capBot){
+    poly([P(S.X, y1, za), P(S.X, y2, za), P(S.X, y2, zb), P(S.X, y1, zb)], col);
+    poly([P(S.X + FT, y1, za), P(S.X + FT, y2, za), P(S.X + FT, y2, zb), P(S.X + FT, y1, zb)], back || col);
+    poly([P(S.X, y2, za), P(S.X + FT, y2, za), P(S.X + FT, y2, zb), P(S.X, y2, zb)], capTop || '#1b2028');
+    poly([P(S.X, y1, za), P(S.X + FT, y1, za), P(S.X + FT, y1, zb), P(S.X, y1, zb)], capBot || '#0e1218');
+    poly([P(S.X, y1, za), P(S.X, y2, za), P(S.X + FT, y2, za), P(S.X + FT, y1, za)], '#151a22');
+  }
   g.save();
   g.beginPath(); g.rect(R.x, R.y, R.w, R.h); g.clip();
   /* 顶梁 / 底槛 */
-  poly([P(S.X, S.TOP, S.Z0), P(S.X, S.TOP + 0.22, S.Z0), P(S.X, S.TOP + 0.22, S.Z0 + S.N * S.PITCH), P(S.X, S.TOP, S.Z0 + S.N * S.PITCH)], '#0c0f13');
-  poly([P(S.X, 0, S.Z0), P(S.X, 0.16, S.Z0), P(S.X, 0.16, S.Z0 + S.N * S.PITCH), P(S.X, 0, S.Z0 + S.N * S.PITCH)], '#12161b');
+  barBox(S.TOP, S.TOP + 0.22, S.Z0, S.Z0 + S.N * S.PITCH, '#0c0f13', '#141922', '#20262f', '#080a0e');
+  barBox(0, 0.16, S.Z0, S.Z0 + S.N * S.PITCH, '#12161b', '#1a2028', '#222a34', '#0a0d12');
   var ZEND = S.Z0 + S.N * S.PITCH;
   for (var sd = 0; sd < S.N; sd++){
     var gz = S.Z0 + sd * S.PITCH;
@@ -247,8 +256,8 @@ function coverPaintFG(g, R, J){
       poly([P(S.X + 0.002, 0.35, gz + 0.5), P(S.X + 0.002, 2.32, gz + 1.6), P(S.X + 0.002, 2.32, gz + 2.9), P(S.X + 0.002, 0.35, gz + 1.8)], 'rgba(242,249,255,0.14)');
       poly([P(S.X + 0.002, 0.35, gz + 3.2), P(S.X + 0.002, 2.32, gz + 4.3), P(S.X + 0.002, 2.32, gz + 5.2), P(S.X + 0.002, 0.35, gz + 4.1)], 'rgba(242,249,255,0.09)');
       poly([P(S.X + 0.002, 0.9, gz + 1.1), P(S.X + 0.002, 1.95, gz + 2.0), P(S.X + 0.002, 1.95, gz + 2.2), P(S.X + 0.002, 1.0, gz + 1.3)], 'rgba(226,240,252,0.05)');
-      poly([P(S.X, 0.16, gz), P(S.X, S.TOP, gz), P(S.X, S.TOP, gz + 0.14), P(S.X, 0.16, gz + 0.14)], '#0a0c10');
-      poly([P(S.X, 0.16, gC - 0.14), P(S.X, S.TOP, gC - 0.14), P(S.X, S.TOP, gC), P(S.X, 0.16, gC)], '#0a0c10');
+      barBox(0.16, S.TOP, gz, gz + 0.14, '#0a0c10', '#10151c', '#1b2028', '#0a0d12');
+      barBox(0.16, S.TOP, gC - 0.14, gC, '#0a0c10', '#10151c', '#1b2028', '#0a0d12');
       continue;
     }
     /* 固定玻璃 */
@@ -258,15 +267,15 @@ function coverPaintFG(g, R, J){
     poly([P(S.X + 0.002, 0.9, gB + 0.35), P(S.X + 0.002, 1.9, gB + 0.95), P(S.X + 0.002, 1.9, gB + 1.12), P(S.X + 0.002, 1.0, gB + 0.55)], 'rgba(226,240,252,0.05)');
     for (var fr = 0; fr < 2; fr++){
       var fz = gB + (S.PITCH - S.APER) * (fr / 1);
-      poly([P(S.X, 0.16, fz), P(S.X, S.TOP, fz), P(S.X, S.TOP, fz + 0.07), P(S.X, 0.16, fz + 0.07)], '#0a0c10');
+      barBox(0.16, S.TOP, fz, fz + 0.07, '#0a0c10', '#10151c', '#1b2028', '#0a0d12');
     }
     /* 门柱 */
     var postC = '#0a0c10';
-    poly([P(S.X, 0.16, gA), P(S.X, S.TOP, gA), P(S.X, S.TOP, gA + 0.14), P(S.X, 0.16, gA + 0.14)], postC);
-    poly([P(S.X, 0.16, gB - 0.14), P(S.X, S.TOP, gB - 0.14), P(S.X, S.TOP, gB), P(S.X, 0.16, gB)], postC);
+    barBox(0.16, S.TOP, gA, gA + 0.14, postC, '#10151c', '#1b2028', '#0a0d12');
+    barBox(0.16, S.TOP, gB - 0.14, gB, postC, '#10151c', '#1b2028', '#0a0d12');
   }
   /* 尽头封边（与前门柱同粗细） */
-  poly([P(S.X, 0.16, ZEND), P(S.X, S.TOP, ZEND), P(S.X, S.TOP, ZEND + 0.05), P(S.X, 0.16, ZEND + 0.05)], '#0a0c10');
+  barBox(0.16, S.TOP, ZEND, ZEND + 0.05, '#0a0c10', '#10151c', '#1b2028', '#0a0d12');
   /* 车头前方那段近端：整面白瓷砖填实 */
   coverTiles(P, quad, S.X - 0.02, 0.5, 5.96, 0.06, 2.58);
   /* 远处空气雾（淡化尽头密集的门框，不让它们糊成一整块黑） */
@@ -446,12 +455,33 @@ function drawCoverStation(ts){
     var farBay = gz2 > 45;
     var leafFill = 'rgba(150,182,208,' + (0.30 - 0.10 * dp) + ')';
     var leafStroke = '#0a0c10';
-    poly([P(S.X + 0.004, 0.18, gA2 - slide), P(S.X + 0.004, S.TOP, gA2 - slide),
-          P(S.X + 0.004, S.TOP, gA2 + 0.8 - slide), P(S.X + 0.004, 0.18, gA2 + 0.8 - slide)],
+    var LX = S.X + 0.004, LT = 0.085;      /* 门扇厚度 */
+    var leafBack = 'rgba(126,158,186,' + (0.20 - 0.07 * dp).toFixed(3) + ')';
+    var edgeCol = 'rgba(186,206,226,' + (0.34 - 0.10 * dp).toFixed(3) + ')';
+
+    /* 左扇：正面玻璃 + 背面（厚度层） + 两侧断面 */
+    poly([P(LX, 0.18, gA2 - slide), P(LX, S.TOP, gA2 - slide),
+          P(LX, S.TOP, gA2 + 0.8 - slide), P(LX, 0.18, gA2 + 0.8 - slide)],
          leafFill, leafStroke, 1.2);
-    poly([P(S.X + 0.004, 0.18, gA2 + 0.8 + slide), P(S.X + 0.004, S.TOP, gA2 + 0.8 + slide),
-          P(S.X + 0.004, S.TOP, gB2 + slide), P(S.X + 0.004, 0.18, gB2 + slide)],
+    poly([P(LX + LT, 0.18, gA2 - slide), P(LX + LT, S.TOP, gA2 - slide),
+          P(LX + LT, S.TOP, gA2 + 0.8 - slide), P(LX + LT, 0.18, gA2 + 0.8 - slide)],
+         leafBack);
+    poly([P(LX, 0.18, gA2 - slide), P(LX + LT, 0.18, gA2 - slide),
+          P(LX + LT, S.TOP, gA2 - slide), P(LX, S.TOP, gA2 - slide)], edgeCol, leafStroke, 1.1);
+    poly([P(LX, 0.18, gA2 + 0.8 - slide), P(LX + LT, 0.18, gA2 + 0.8 - slide),
+          P(LX + LT, S.TOP, gA2 + 0.8 - slide), P(LX, S.TOP, gA2 + 0.8 - slide)], edgeCol, leafStroke, 1.1);
+
+    /* 右扇：同上 */
+    poly([P(LX, 0.18, gA2 + 0.8 + slide), P(LX, S.TOP, gA2 + 0.8 + slide),
+          P(LX, S.TOP, gB2 + slide), P(LX, 0.18, gB2 + slide)],
          leafFill, leafStroke, 1.2);
+    poly([P(LX + LT, 0.18, gA2 + 0.8 + slide), P(LX + LT, S.TOP, gA2 + 0.8 + slide),
+          P(LX + LT, S.TOP, gB2 + slide), P(LX + LT, 0.18, gB2 + slide)],
+         leafBack);
+    poly([P(LX, 0.18, gA2 + 0.8 + slide), P(LX + LT, 0.18, gA2 + 0.8 + slide),
+          P(LX + LT, S.TOP, gA2 + 0.8 + slide), P(LX, S.TOP, gA2 + 0.8 + slide)], edgeCol, leafStroke, 1.1);
+    poly([P(LX, 0.18, gB2 + slide), P(LX + LT, 0.18, gB2 + slide),
+          P(LX + LT, S.TOP, gB2 + slide), P(LX, S.TOP, gB2 + slide)], edgeCol, leafStroke, 1.1);
     /* 指示灯 */
     var lp = P(S.X, S.TOP + 0.29, (gA2 + gB2) / 2);
     poly([P(S.X, S.TOP + 0.16, gA2 + 0.55), P(S.X, S.TOP + 0.16, gB2 - 0.55),
