@@ -126,7 +126,7 @@ function soundDepart(){
   bbp.frequency.exponentialRampToValueAtTime(320, t + 0.30);
   var bg = AC.createGain();
   bg.gain.setValueAtTime(0.0001, t);
-  bg.gain.linearRampToValueAtTime(0.085, t + 0.03);
+  bg.gain.linearRampToValueAtTime(0.16, t + 0.03);
   bg.gain.exponentialRampToValueAtTime(0.0006, t + 0.34);
   bs.connect(bbp); bbp.connect(bg); bg.connect(AMS);
   bs.start(t); bs.stop(t + 0.36);
@@ -140,14 +140,14 @@ function soundDepart(){
   lp.frequency.linearRampToValueAtTime(300, t + 3.4);
   var g1 = AC.createGain();
   g1.gain.setValueAtTime(0.0001, t);
-  g1.gain.linearRampToValueAtTime(0.14, t + 0.55);
-  g1.gain.linearRampToValueAtTime(0.075, t + 2.8);
+  g1.gain.linearRampToValueAtTime(0.28, t + 0.55);
+  g1.gain.linearRampToValueAtTime(0.16, t + 2.8);
   g1.gain.exponentialRampToValueAtTime(0.0008, t + 4.2);
   src.connect(lp); lp.connect(g1); g1.connect(AMS);
   src.start(t); src.stop(t + 4.3);
 
   /* ③ 牵引电机：两个略微失谐的三角波叠在一起，低通随转速打开，比纯锯齿柔和得多 */
-  var freqs = [[1.0, 0.055], [1.5, 0.030]];
+  var freqs = [[1.0, 0.115], [1.5, 0.062]];
   for (var i = 0; i < freqs.length; i++){
     var o = AC.createOscillator();
     o.type = 'triangle';
@@ -164,35 +164,6 @@ function soundDepart(){
     g.gain.exponentialRampToValueAtTime(0.0008, t + 4.4);
     o.connect(f); f.connect(g); g.connect(AMS);
     o.start(t); o.stop(t + 4.5);
-  }
-}
-
-/* 轨缝撞击：一记短促的低频「哐」，成对出现（一节车厢两个转向架） */
-function clackPair(t, vol){
-  for (var k = 0; k < 2; k++){
-    var tk = t + k * 0.085;
-    var bs = AC.createBufferSource();
-    bs.buffer = noiseBuf();
-    var bp = AC.createBiquadFilter();
-    bp.type = 'bandpass'; bp.Q.value = 1.1;
-    bp.frequency.setValueAtTime(620, tk);
-    bp.frequency.exponentialRampToValueAtTime(240, tk + 0.10);
-    var g = AC.createGain();
-    g.gain.setValueAtTime(0.0001, tk);
-    g.gain.linearRampToValueAtTime(vol, tk + 0.006);
-    g.gain.exponentialRampToValueAtTime(0.0006, tk + 0.16);
-    bs.connect(bp); bp.connect(g); g.connect(AMS);
-    bs.start(tk); bs.stop(tk + 0.18);
-
-    var o = AC.createOscillator(), og = AC.createGain();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(96, tk);
-    o.frequency.exponentialRampToValueAtTime(52, tk + 0.12);
-    og.gain.setValueAtTime(0.0001, tk);
-    og.gain.linearRampToValueAtTime(vol * 1.15, tk + 0.010);
-    og.gain.exponentialRampToValueAtTime(0.0006, tk + 0.19);
-    o.connect(og); og.connect(AMS);
-    o.start(tk); o.stop(tk + 0.21);
   }
 }
 
@@ -218,7 +189,6 @@ function ensureLoop(){
 }
 
 /* 每帧调用：v 为车速 m/s */
-var nextClack = 0;
 
 function audioUpdate(v){
   if (!AC) return;
@@ -229,18 +199,6 @@ function audioUpdate(v){
   rollF.frequency.setTargetAtTime(210 + sp * 780, t, 0.25);
   mtrG.gain.setTargetAtTime(sp * 0.014, t, 0.25);
   mtrOsc.frequency.setTargetAtTime(56 + sp * 120, t, 0.25);
-
-  /* 轨缝节奏：速度越快间隔越短，低速／停车就没有 */
-  if (v > 1.2){
-    if (!nextClack) nextClack = t + 0.15;
-    if (t >= nextClack){
-      var gap = Math.max(0.30, Math.min(3.2, 11 / v));
-      clackPair(t + 0.01, 0.030 + sp * 0.030);
-      nextClack = t + gap;
-    }
-  } else {
-    nextClack = 0;
-  }
 
   /* 起步瞬间触发一次发车声 */
   if (game.door === 'closed' && v > 0.45 && !game.sndRun){
