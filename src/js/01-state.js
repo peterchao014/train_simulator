@@ -28,6 +28,8 @@ var game = {
   eb: 0,              // 急刹冷却剩余秒数
   aboutScroll: 0,     // “关于”页的滚动量（px）
   soundOn: true,      // 设置项：声音开关
+  vol: 1,             // 设置项：音量 0..1
+  train: 'metro',     // 设置项：列车类型 metro / maglev
   sndRun: false       // 发车音效是否已触发（起步一次）
 };
 
@@ -37,10 +39,18 @@ function loadSoundPref(){
     var v = window.localStorage.getItem('metro_sound');
     if (v === '0') game.soundOn = false;
     else if (v === '1') game.soundOn = true;
+    var gv = parseFloat(window.localStorage.getItem('metro_vol'));
+    if (!isNaN(gv)) game.vol = Math.max(0, Math.min(1, gv));
+    var tk = window.localStorage.getItem('metro_train');
+    if (tk === 'metro' || tk === 'maglev') game.train = tk;
   } catch (e) {}
 }
 function saveSoundPref(){
-  try { window.localStorage.setItem('metro_sound', game.soundOn ? '1' : '0'); } catch (e) {}
+  try {
+    window.localStorage.setItem('metro_sound', game.soundOn ? '1' : '0');
+    window.localStorage.setItem('metro_vol', String(game.vol));
+    window.localStorage.setItem('metro_train', game.train || 'metro');
+  } catch (e) {}
 }
 
 var VMAX = 41.7;     // ≈150 km/h（限速 120，可超速到 150）

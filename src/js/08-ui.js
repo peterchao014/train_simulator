@@ -83,49 +83,65 @@ function drawMenu(ts){
   ctx.restore();
 }
 
-/* 设置页：目前只做“声音”一项，其余行先留空 */
+/* 设置页：整屏铺满，返回键在底部 */
+
+var TRAIN_KINDS = [ ['metro', '地铁'], ['maglev', '磁悬浮'] ];
 
 function settingsGeom(){
-  var w = Math.min(gW * 0.50, gH * 2.9), rowH = gH * 0.105;
-  var x = gW * 0.09, y = gH * 0.375;
-  var rows = [];
-  for (var i = 0; i < 4; i++) rows.push({ x: x, y: y + i * rowH, w: w, h: rowH });
-  var tgW = Math.min(w * 0.30, gH * 0.42), tgH = rowH * 0.56;
+  var pad = Math.min(gW * 0.06, gH * 0.11);
+  var w = gW - pad * 2;
+  var rowH = Math.min(gH * 0.150, gW * 0.15);
+  var y0 = gH * 0.205;
+  var row = function (i){ return { x: pad, y: y0 + i * rowH, w: w, h: rowH }; };
+
+  var tgW = Math.min(w * 0.28, gH * 0.46), tgH = rowH * 0.50;
+  var sW = Math.min(w * 0.52, gH * 1.5), sH = rowH * 0.20;
+  var bW = Math.min(w * 0.32, gH * 0.62), bH = rowH * 0.54;
+  var backW = Math.min(w * 0.46, gH * 1.25), backH = gH * 0.100;
+
+  var t1 = { x: pad + w - bW * 2 - gH * 0.03, y: y0 + 2 * rowH + (rowH - bH) / 2, w: bW, h: bH };
+  var t2 = { x: pad + w - bW, y: t1.y, w: bW, h: bH };
+
   return {
-    panel: { x: x - gH * 0.045, y: y - gH * 0.155, w: w + gH * 0.09, h: rowH * 4 + gH * 0.205 },
-    rows: rows,
-    sound: { x: rows[0].x + w - tgW - gH * 0.02, y: rows[0].y + (rowH - tgH) / 2, w: tgW, h: tgH },
-    back: aboutBackGeom()
+    full: { x: 0, y: 0, w: gW, h: gH },
+    rows: [row(0), row(1), row(2)],
+    sound: { x: pad + w - tgW, y: y0 + (rowH - tgH) / 2, w: tgW, h: tgH },
+    track: { x: pad + w - sW, y: y0 + rowH + (rowH - sH) / 2, w: sW, h: sH },
+    trains: [t1, t2],
+    back: { x: (gW - backW) / 2, y: gH - pad - backH, w: backW, h: backH }
   };
+}
+
+function settingsVolumeFromX(px){
+  var T = settingsGeom().track;
+  var R = T.h * 1.25;
+  var v = (px - (T.x + R)) / Math.max(1, T.w - R * 2);
+  game.vol = Math.max(0, Math.min(1, v));
+  saveSoundPref();
+  applyAudioSetting();
 }
 
 function drawSettings(ts){
   drawMenuBg();
-  drawCoverStation(ts);
   ctx.save();
-  ctx.scale(MENU_SCALE, MENU_SCALE);
-  var G = settingsGeom(), P = G.panel;
+  /* 整屏遮罩，压住底图 */
+  ctx.fillStyle = 'rgba(6,9,13,0.86)';
+  ctx.fillRect(0, 0, gW, gH);
 
-  rr(P.x, P.y, P.w, P.h, gH * 0.035);
-  ctx.fillStyle = 'rgba(9,14,20,0.90)'; ctx.fill();
-  ctx.strokeStyle = 'rgba(140,180,215,0.28)'; ctx.lineWidth = 1.4; ctx.stroke();
+  var G = settingsGeom(), pad = G.rows[0].x;
 
-  txt('设置', P.x + gH * 0.045, P.y + gH * 0.105, gH * 0.062, '#eef5ff', 'left', 800);
+  txt('设置', pad, gH * 0.135, gH * 0.085, '#eef5ff', 'left', 800);
 
-  for (var i = 0; i < G.rows.length; i++){
+  /* 行间细线 */
+  for (var i = 1; i < G.rows.length; i++){
     var r = G.rows[i];
-    /* 行分隔线，把预留区先画出来 */
-    if (i > 0){
-      ctx.beginPath();
-      ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + r.w, r.y);
-      ctx.strokeStyle = 'rgba(140,180,215,0.10)'; ctx.lineWidth = 1; ctx.stroke();
-    }
+    ctx.beginPath(); ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + r.w, r.y);
+    ctx.strokeStyle = 'rgba(140,180,215,0.13)'; ctx.lineWidth = 1; ctx.stroke();
   }
 
-  /* 声音 */
+  /* ---- 声音 ---- */
   var r0 = G.rows[0];
-  txt('声音', r0.x + gH * 0.028, r0.y + r0.h * 0.60, gH * 0.050, '#dbe9f7', 'left', 600);
-
+  txt('声音', r0.x, r0.y + r0.h * 0.63, gH * 0.055, '#dbe9f7', 'left', 600);
   var T = G.sound, on = !!game.soundOn;
   rr(T.x, T.y, T.w, T.h, T.h / 2);
   var g = ctx.createLinearGradient(0, T.y, 0, T.y + T.h);
@@ -134,13 +150,52 @@ function drawSettings(ts){
   ctx.fillStyle = g; ctx.fill();
   ctx.strokeStyle = on ? 'rgba(150,255,224,0.55)' : 'rgba(140,180,215,0.30)';
   ctx.lineWidth = 1.4; ctx.stroke();
-  txt(on ? '开' : '关', T.x + T.w / 2, T.y + T.h / 2, T.h * 0.60, on ? '#f2fffb' : '#c8d6e4', 'center', 800);
+  txt(on ? '开' : '关', T.x + T.w / 2, T.y + T.h / 2, T.h * 0.58, on ? '#f2fffb' : '#c8d6e4', 'center', 800);
+
+  /* ---- 音量（声音关闭时整行隐藏） ---- */
+  if (on){
+    var r1 = G.rows[1], K = G.track;
+    txt('音量', r1.x, r1.y + r1.h * 0.63, gH * 0.055, '#dbe9f7', 'left', 600);
+    rr(K.x, K.y, K.w, K.h, K.h / 2);
+    ctx.fillStyle = 'rgba(46,60,76,0.95)'; ctx.fill();
+    var KR = K.h * 1.25;
+    var kx = K.x + KR + (K.w - KR * 2) * game.vol;
+    rr(K.x, K.y, Math.max(K.h, kx - K.x), K.h, K.h / 2);
+    var kg = ctx.createLinearGradient(0, K.y, 0, K.y + K.h);
+    kg.addColorStop(0, 'rgba(47,196,152,0.95)');
+    kg.addColorStop(1, 'rgba(24,132,110,0.95)');
+    ctx.fillStyle = kg; ctx.fill();
+    ctx.beginPath();
+    ctx.arc(kx, K.y + K.h / 2, KR, 0, Math.PI * 2);
+    ctx.fillStyle = '#f2fffb'; ctx.fill();
+    ctx.strokeStyle = 'rgba(20,130,108,0.9)'; ctx.lineWidth = 2; ctx.stroke();
+    txt(Math.round(game.vol * 100) + '%', K.x - gH * 0.02, K.y + K.h / 2, gH * 0.042,
+        'rgba(190,214,236,0.8)', 'right', 600);
+  }
+
+  /* ---- 列车 ---- */
+  var r2 = G.rows[2];
+  txt('列车', r2.x, r2.y + r2.h * 0.63, gH * 0.055, '#dbe9f7', 'left', 600);
+  for (var j = 0; j < TRAIN_KINDS.length; j++){
+    var B = G.trains[j], sel = (game.train || 'metro') === TRAIN_KINDS[j][0];
+    rr(B.x, B.y, B.w, B.h, B.h * 0.30);
+    var bg = ctx.createLinearGradient(0, B.y, 0, B.y + B.h);
+    if (sel){ bg.addColorStop(0, 'rgba(47,196,152,0.95)'); bg.addColorStop(1, 'rgba(22,128,106,0.95)'); }
+    else { bg.addColorStop(0, 'rgba(38,52,68,0.92)'); bg.addColorStop(1, 'rgba(20,29,39,0.92)'); }
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = sel ? 'rgba(150,255,224,0.60)' : 'rgba(140,180,215,0.30)';
+    ctx.lineWidth = 1.4; ctx.stroke();
+    txt(TRAIN_KINDS[j][1], B.x + B.w / 2, B.y + B.h / 2, B.h * 0.44,
+        sel ? '#f2fffb' : '#d7e6f4', 'center', 700);
+  }
 
   drawButton(G.back, '返回', 'ghost', ts);
+
+  txt(VSTR, pad, gH - pad * 0.35, gH * 0.032, 'rgba(150,180,210,0.35)', 'left', 500);
   ctx.restore();
 }
 
-/* 关于页的正文排版（按宽度折行，结果缓存） */
+/* 关于页的正文排版（按宽度折行，结果缓存） *//* 关于页的正文排版（按宽度折行，结果缓存） */
 
 /* ============================================================
    选城市 / 线路图

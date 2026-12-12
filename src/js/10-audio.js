@@ -16,7 +16,7 @@ function audioInit(){
     if (!C) return null;
     AC = new C();
     AMS = AC.createGain();
-    AMS.gain.value = game.soundOn ? 2.2 : 0;
+    AMS.gain.value = game.soundOn ? 2.2 * (game.vol === undefined ? 1 : game.vol) : 0;
     AMS.connect(AC.destination);
   } catch (e){ AC = null; }
   return AC;
@@ -33,7 +33,7 @@ function applyAudioSetting(){
   if (!AC) return;
   var t = AC.currentTime;
   AMS.gain.cancelScheduledValues(t);
-  AMS.gain.setTargetAtTime(game.soundOn ? 2.2 : 0, t, 0.05);
+  AMS.gain.setTargetAtTime(game.soundOn ? 2.2 * (game.vol === undefined ? 1 : game.vol) : 0, t, 0.05);
   if (game.soundOn) audioResume();
 }
 
@@ -183,16 +183,18 @@ function tractionUpdate(v){
   var rolling = v > 0.15;                            // 只要还在跑就一直有声
   var f = Math.min(1, Math.max(0, v / TR_CONST));    // 0..1，80 km/h 封顶
 
-  var rumVol = rolling ? (0.045 + 0.175 * f) : 0.0001;
-  var motVol = rolling ? (0.030 + 0.115 * f) : 0.0001;
+  var mag = (game.train === 'maglev');
+  var rumVol = rolling ? (0.045 + 0.175 * f) * (mag ? 0.22 : 1) : 0.0001;
+  var motVol = rolling ? (0.030 + 0.115 * f) * (mag ? 0.85 : 1) : 0.0001;
+  var fM = mag ? Math.min(1, f * 1.6) : f;
 
   trk.rg.gain.setTargetAtTime(rumVol, t, rolling ? 0.30 : 0.25);
   trk.rlp.frequency.setTargetAtTime(120 + 200 * f, t, 0.30);
   for (var i = 0; i < trk.mgs.length; i++){
     var m = trk.mgs[i];
     m.g.gain.setTargetAtTime(motVol * (i === 0 ? 1 : 0.55), t, rolling ? 0.30 : 0.25);
-    m.f.frequency.setTargetAtTime(420 + 830 * f, t, 0.30);
-    trk.oscs[i].frequency.setTargetAtTime((46 + 86 * f) * m.k, t, 0.35);
+    m.f.frequency.setTargetAtTime(mag ? 1100 + 2400 * fM : 420 + 830 * f, t, 0.30);
+    trk.oscs[i].frequency.setTargetAtTime(((mag ? 90 : 46) + (mag ? 190 : 86) * fM) * m.k, t, 0.35);
   }
 }
 

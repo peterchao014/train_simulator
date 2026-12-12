@@ -81,6 +81,17 @@ function inRect(r, p, pad){
 }
 
 var aboutDrag = false, aboutLastY = 0;
+var volDrag = false;
+
+window.addEventListener('pointermove', function(e){
+  if (!volDrag) return;
+  var p = toLocal(e.clientX, e.clientY);
+  settingsVolumeFromX(p[0]);
+  e.preventDefault();
+}, { passive: false });
+
+window.addEventListener('pointerup', function(){ volDrag = false; });
+window.addEventListener('pointercancel', function(){ volDrag = false; });
 
 window.addEventListener('pointerdown', function(e){
   audioResume();
@@ -114,12 +125,18 @@ window.addEventListener('pointerdown', function(e){
   }
   if (game.screen === 'settings'){
     var ST = settingsGeom();
-    var tp = [p[0] / MENU_SCALE, p[1] / MENU_SCALE];
-    if (inRect(ST.sound, tp, gH * 0.012)){
+    if (inRect(ST.sound, p, gH * 0.014)){
       game.soundOn = !game.soundOn;
       saveSoundPref();
       applyAudioSetting();
-    } else if (inRect(ST.back, tp, 0)){
+    } else if (game.soundOn && inRect(ST.track, p, gH * 0.030)){
+      volDrag = true;
+      settingsVolumeFromX(p[0]);
+    } else if (inRect(ST.trains[0], p, gH * 0.010)){
+      game.train = TRAIN_KINDS[0][0]; saveSoundPref();
+    } else if (inRect(ST.trains[1], p, gH * 0.010)){
+      game.train = TRAIN_KINDS[1][0]; saveSoundPref();
+    } else if (inRect(ST.back, p, gH * 0.010)){
       game.screen = 'menu'; lastT = 0;
     }
     e.preventDefault(); return;
