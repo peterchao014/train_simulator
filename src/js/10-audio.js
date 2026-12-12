@@ -196,7 +196,8 @@ function tractionUpdate(v){
   }
 }
 
-/* ===== 制动「呲——」声：急刹最大，普通制动小一些，随车速降低由大变小 ===== */
+/* ===== 制动「呲呲」声：高频细密的气声（不是低频的“夫”），
+   急刹最大、普通制动小一档，音量随车速降低由大变小 ===== */
 
 var brk = null;
 
@@ -205,14 +206,38 @@ function ensureBrake(){
   var t = AC.currentTime;
   var src = AC.createBufferSource();
   src.buffer = noiseBuf(); src.loop = true;
+
+  /* 先把低频削干净，只留高频“嘶”的部分 */
   var hp = AC.createBiquadFilter();
-  hp.type = 'highpass'; hp.frequency.value = 900; hp.Q.value = 0.5;
+  hp.type = 'highpass'; hp.frequency.value = 2600; hp.Q.value = 0.7;
+  var hp2 = AC.createBiquadFilter();
+  hp2.type = 'highpass'; hp2.frequency.value = 3200; hp2.Q.value = 0.7;
+
+  /* 主气声带：4.8k 附近，Q 高一些，像气阀在细密地漏气 */
   var bp = AC.createBiquadFilter();
-  bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.9;
+  bp.type = 'bandpass'; bp.frequency.value = 4800; bp.Q.value = 1.5;
+
+  /* 一点点更亮的气流，避免听起来发闷 */
+  var bp2 = AC.createBiquadFilter();
+  bp2.type = 'bandpass'; bp2.frequency.value = 7200; bp2.Q.value = 1.2;
+  var g2 = AC.createGain(); g2.gain.value = 0.35;
+
+  /* 轻微的高频颤动，做出“呲—呲—”的颗粒感 */
+  var mix = AC.createGain();
+  var lfo = AC.createOscillator();
+  lfo.type = 'sine'; lfo.frequency.value = 7.5;
+  var lfoDepth = AC.createGain(); lfoDepth.gain.value = 0.28;
+  var mod = AC.createGain(); mod.gain.value = 0.78;
+  lfo.connect(lfoDepth); lfoDepth.connect(mod.gain);
+
   var g = AC.createGain(); g.gain.value = 0.0001;
-  src.connect(hp); hp.connect(bp); bp.connect(g); g.connect(AMS);
-  src.start(t);
-  brk = { src: src, hp: hp, bp: bp, g: g };
+
+  src.connect(hp); hp.connect(hp2);
+  hp2.connect(bp); bp.connect(mix);
+  hp2.connect(bp2); bp2.connect(g2); g2.connect(mix);
+  mix.connect(mod); mod.connect(g); g.connect(AMS);
+  src.start(t); lfo.start(t);
+  brk = { src: src, bp: bp, g: g };
 }
 
 function brakeUpdate(v){
@@ -223,13 +248,13 @@ function brakeUpdate(v){
   var target = 0.0001, tc = 0.35;
   if (game.ebOn && v > 0.05){
     /* 急刹：长呲声，随车速降低由大减小 */
-    target = 0.05 + 0.14 * f;
-    brk.bp.frequency.setTargetAtTime(2400 + 1100 * f, t, 0.3);
+    target = 0.020 + 0.062 * f;
+    brk.bp.frequency.setTargetAtTime(4200 + 1600 * f, t, 0.3);
     tc = 0.25;
   } else if (game.notch < 0 && v > 0.05){
-    /* 普通制动：同样的音色，音量小一档 */
-    target = 0.018 + 0.05 * f;
-    brk.bp.frequency.setTargetAtTime(2200 + 800 * f, t, 0.3);
+    /* 普通制动：同音色，音量小一档 */
+    target = 0.008 + 0.024 * f;
+    brk.bp.frequency.setTargetAtTime(4000 + 1200 * f, t, 0.3);
   }
   brk.g.gain.setTargetAtTime(target, t, tc);
 }
