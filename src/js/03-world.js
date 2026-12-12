@@ -43,26 +43,18 @@ function drawBands(){
 
   // 光从近处往深处衰减：灭点最暗，越靠近镜头越亮
   var far = P(0, 1.85, zF);
-  var rad = Math.max(gW, gH) * (lit ? 0.60 : 0.52);
+  var rad = Math.max(gW, gH) * 0.56;
   var rg = ctx.createRadialGradient(far[0], far[1], 0, far[0], far[1], rad);
-  if (lit){
-    /* 开灯：整条洞体提亮，深处不再一口吃掉，视距明显变远 */
-    rg.addColorStop(0.000, 'rgb(48,55,66)');
-    rg.addColorStop(0.140, 'rgb(84,92,106)');
-    rg.addColorStop(0.300, 'rgb(118,128,144)');
-    rg.addColorStop(0.480, 'rgb(146,158,176)');
-    rg.addColorStop(0.680, 'rgb(166,178,196)');
-    rg.addColorStop(0.850, 'rgb(180,192,210)');
-    rg.addColorStop(1.000, 'rgb(192,204,220)');
-  } else {
-    /* 关灯：只有侧墙的灯照着，远处很快沉进黑暗 */
-    rg.addColorStop(0.000, 'rgb(5,6,9)');
-    rg.addColorStop(0.140, 'rgb(20,24,31)');
-    rg.addColorStop(0.300, 'rgb(44,50,61)');
-    rg.addColorStop(0.480, 'rgb(68,76,89)');
-    rg.addColorStop(0.680, 'rgb(88,98,113)');
-    rg.addColorStop(0.850, 'rgb(102,113,129)');
-    rg.addColorStop(1.000, 'rgb(116,127,143)');
+  /* 用连续曲线生成 16 个色标，避免大半径渐变出现同心色带 */
+  var deep = lit ? [26, 31, 39] : [4, 5, 8];
+  var liteC = lit ? [176, 188, 205] : [116, 127, 143];
+  for (var gi = 0; gi <= 15; gi++){
+    var t = gi / 15;
+    var k2 = Math.pow(t, lit ? 1.15 : 0.92);       // 开灯时中段保持层次，不糊成一片
+    rg.addColorStop(t, 'rgb(' +
+      Math.round(deep[0] + (liteC[0] - deep[0]) * k2) + ',' +
+      Math.round(deep[1] + (liteC[1] - deep[1]) * k2) + ',' +
+      Math.round(deep[2] + (liteC[2] - deep[2]) * k2) + ')');
   }
   cavityPath(pA, zN);
   ctx.fillStyle = rg;
@@ -115,7 +107,7 @@ function drawBands(){
 
 function drawFloor(){
   var zl = [1.12, 1.4, 1.8, 2.4, 3.2, 4.3, 5.8, 7.8, 10.5, 14, 19, 26, 36, 50, 68, 84];
-  if (game.lampOn) zl.push(112, 148);
+  if (game.lampOn) zl.push(112, 148, 186);
   var i, p, leftTop = null;
   ctx.beginPath();
   for (i = 0; i < zl.length; i++){
@@ -215,7 +207,7 @@ function drawTies(){
   var TS = 0.72, baseK = Math.floor(game.dist / TS), k, z, zs = [];
   for (k = 0; k < 90; k++){
     z = (baseK + k) * TS - game.dist;
-    if (z > 1.12 && z < 52) zs.push(z);
+    if (z > 1.12 && z < (game.lampOn ? 94 : 52)) zs.push(z);
   }
   zs.sort(function(a, b){ return b - a; });
   var i, a1, a2, b1, b2, f;
@@ -242,6 +234,7 @@ function drawTies(){
 /* 磁浮导轨：两条下凹的黑色槽（没有钢轨、没有枕木） */
 function drawMagGrooves(){
   var ZS = [1.05, 1.18, 1.35, 1.6, 1.95, 2.4, 3.0, 3.8, 4.9, 6.2, 8.0, 10.5, 14, 19, 26, 36, 50, 70, 92];
+  if (game.lampOn) ZS.push(118, 150, 188);   // 开灯视距拉远时，钢轨/导轨同步延伸，不能中途断掉
   var HW = 0.135;          // 槽半宽（槽宽 27cm）
   var GY = -0.030;         // 槽底低于桥面
   var RIM = 0.020;         // 槽口倒角高度
@@ -310,6 +303,7 @@ function drawRails(){
   if (isMag()) return drawMagGrooves();
   /* 整条连续绘制（一段一条带），亮度用近→远的线性渐变，避免一节一节的阶梯感 */
   var ZS = [1.05, 1.18, 1.35, 1.6, 1.95, 2.4, 3.0, 3.8, 4.9, 6.2, 8.0, 10.5, 14, 19, 26, 36, 50, 70, 92];
+  if (game.lampOn) ZS.push(118, 150, 188);   // 开灯视距拉远时，钢轨/导轨同步延伸，不能中途断掉
   var HW = 0.058;      // 轨头半宽（轨头宽约 11.6cm）
   var WY = 0.150;      // 轨头顶面高（15cm）
   var WY2 = 0.010;     // 轨底落地点

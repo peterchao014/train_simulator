@@ -82,6 +82,17 @@ function drawOutdoor(over){
   /* 高架桥外侧面：把桥面边缘到地面之间封住，不再透出天空 */
   drawBridgeSide(rainy);
 
+  /* 地平线雾气：把远处楼房与地面的接缝、天与地的硬边一起融掉 */
+  var hzY = cyS + gH * 0.015;
+  var hb = ctx.createLinearGradient(0, hzY - gH * 0.11, 0, hzY + gH * 0.16);
+  var hc = rainy ? '206,218,228' : '222,238,250';
+  hb.addColorStop(0.00, 'rgba(' + hc + ',0)');
+  hb.addColorStop(0.46, 'rgba(' + hc + ',0.34)');
+  hb.addColorStop(0.56, 'rgba(' + hc + ',0.30)');
+  hb.addColorStop(1.00, 'rgba(' + hc + ',0)');
+  ctx.fillStyle = hb;
+  ctx.fillRect(0, hzY - gH * 0.085, gW, gH * 0.21);
+
   /* 高架桥护栏：墙身连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走
      磁浮段没有栅栏，只剩一道很低的女儿墙 */
   var FEN = isMag() ? 0.18 : 1.20, FTOP = isMag() ? 0.26 : 1.34;
@@ -158,30 +169,60 @@ function drawCityGround(rainy){
   var mag = isMag();
   var BASE = mag ? -21 : -19;
   var hazeD = rainy ? [150, 160, 172] : [178, 198, 214];
-  var bands = [[2.2, 24], [24, 64], [64, 140], [140, 260], [260, 430]];
+  var nearC = rainy ? [98, 106, 116] : [132, 143, 155];
   var s;
-  for (var bi = 0; bi < bands.length; bi++){
-    var fa = bfog((bands[bi][0] + bands[bi][1]) * 0.5);
-    var gc = shadeCol(rainy ? [100, 108, 118] : [136, 147, 159], hazeD, fa * 0.9);
-    for (s = -1; s <= 1; s += 2){
-      polyFillB([P(s * 4.95, BASE, bands[bi][0]), P(s * 260, BASE, bands[bi][0]),
-                 P(s * 260, BASE, bands[bi][1]), P(s * 4.95, BASE, bands[bi][1])], gc, 1);
-    }
+  for (s = -1; s <= 1; s += 2){
+    var pN = P(s * 4.95, BASE, 2.2), pN2 = P(s * 240, BASE, 2.2);
+    var pF = P(s * 4.95, BASE, 430), pF2 = P(s * 240, BASE, 430);
+    if (!isFinite(pN[0]) || !isFinite(pF[0])) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(pN[0], pN[1]); ctx.lineTo(pN2[0], pN2[1]);
+    ctx.lineTo(pF2[0], pF2[1]); ctx.lineTo(pF[0], pF[1]);
+    ctx.closePath();
+    ctx.clip();
+    /* 屏幕空间竖直渐变：远近过渡完全连续，不会出现横向色条 */
+    var yF = pF[1], yN = Math.max(pN[1], pF[1] + 1);
+    var g = ctx.createLinearGradient(0, yF, 0, yN);
+    g.addColorStop(0.00, shadeCol(nearC, hazeD, 1.00));
+    g.addColorStop(0.10, shadeCol(nearC, hazeD, 0.78));
+    g.addColorStop(0.26, shadeCol(nearC, hazeD, 0.52));
+    g.addColorStop(0.48, shadeCol(nearC, hazeD, 0.30));
+    g.addColorStop(0.74, shadeCol(nearC, hazeD, 0.12));
+    g.addColorStop(1.00, shadeCol(nearC, hazeD, 0.00));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, gW, gH);
+    ctx.restore();
   }
 }
 
 /* 高架桥的桥身外侧面：把桥面边缘封到地面，避免“桥旁边是透明的” */
 function drawBridgeSide(rainy){
   var zA = 2.0, zB = 430;
-  var top = rainy ? 'rgb(172,180,190)' : 'rgb(206,213,222)';
-  var bot = rainy ? 'rgb(120,128,138)' : 'rgb(158,167,178)';
-  var xs = isMag() ? [-5.15, 5.0] : [-5.15, 5.0];
-  for (var i = 0; i < 2; i++){
+  var DEP = isMag() ? 1.15 : 2.6;                // 梁体高度（磁浮导轨浅，只留一道边）
+  var cTop = rainy ? [150, 158, 168] : [176, 185, 195];
+  var cBot = rainy ? [86, 94, 104] : [112, 121, 132];
+  var xs = [-5.15, 5.0], i;
+  for (i = 0; i < 2; i++){
     var x = xs[i];
-    /* 梁体（0 ~ -2.6m） */
-    polyFillB([P(x, 0, zA), P(x, 0, zB), P(x, -2.6, zB), P(x, -2.6, zA)], top, 1);
-    /* 梁下的阴影带（-2.6 ~ -3.4m），让桥体有厚度 */
-    polyFillB([P(x, -2.6, zA), P(x, -2.6, zB), P(x, -3.4, zB), P(x, -3.4, zA)], bot, 1);
+    var a = P(x, 0, zA), b = P(x, 0, zB),
+        c = P(x, -DEP, zB), d = P(x, -DEP, zA);
+    if (!isFinite(a[0]) || !isFinite(c[0])) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+    ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
+    ctx.closePath();
+    /* 竖向渐变：靠近桥面亮、往下渐变到暗，读起来是一块有厚度的梁而不是白墙 */
+    var g = ctx.createLinearGradient(0, a[1], 0, c[1]);
+    g.addColorStop(0.00, 'rgb(' + cTop[0] + ',' + cTop[1] + ',' + cTop[2] + ')');
+    g.addColorStop(0.55, 'rgb(' + Math.round((cTop[0] + cBot[0]) / 2) + ',' +
+                                Math.round((cTop[1] + cBot[1]) / 2) + ',' +
+                                Math.round((cTop[2] + cBot[2]) / 2) + ')');
+    g.addColorStop(1.00, 'rgb(' + cBot[0] + ',' + cBot[1] + ',' + cBot[2] + ')');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.restore();
   }
 }
 

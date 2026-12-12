@@ -1,8 +1,8 @@
 /* 地铁驾驶模拟器 · 模块：02-sim.js */
 'use strict';
 
-/* 磁浮：最高加速度 150 km/h·s、最大常用减速度 80 km/h·s（换算成 m/s²） */
-var MAG_A = 150 / 3.6, MAG_B = 80 / 3.6;
+/* 磁浮：最高加速度 150 km/h·s、最大常用减速度 30 km/h·s（换算成 m/s²） */
+var MAG_A = 150 / 3.6, MAG_B = 30 / 3.6;
 
 function update(dt){
   if (game.paused) return;      // 暂停：物理与计时全部冻结
