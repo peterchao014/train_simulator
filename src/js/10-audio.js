@@ -176,25 +176,62 @@ function ensureTraction(){
   trk = { rum: rum, rlp: rlp, rg: rg, oscs: oscs, mgs: mgs };
 }
 
-/* 依据车速与牵引状态刷新持续音的增益与音色 */
+/* 牵引音：跟随车速固定在这个速度的音量——加速时变大，匀速时保持不变，只有停车才消失 */
 function tractionUpdate(v){
   ensureTraction();
   var t = AC.currentTime;
-  var pulling = (game.notch > 0) && game.door === 'closed' && !game.ebOn && v > 0.05;
-  var f = Math.min(1, Math.max(0, v / TR_CONST));   // 0..1，80 km/h 封顶
+  var rolling = v > 0.15;                            // 只要还在跑就一直有声
+  var f = Math.min(1, Math.max(0, v / TR_CONST));    // 0..1，80 km/h 封顶
 
-  /* 加速中：从很小一路涨到最大；不加速则淡出 */
-  var rumVol = pulling ? (0.045 + 0.175 * f) : 0.0001;
-  var motVol = pulling ? (0.030 + 0.115 * f) : 0.0001;
+  var rumVol = rolling ? (0.045 + 0.175 * f) : 0.0001;
+  var motVol = rolling ? (0.030 + 0.115 * f) : 0.0001;
 
-  trk.rg.gain.setTargetAtTime(rumVol, t, pulling ? 0.30 : 0.22);
+  trk.rg.gain.setTargetAtTime(rumVol, t, rolling ? 0.30 : 0.25);
   trk.rlp.frequency.setTargetAtTime(120 + 200 * f, t, 0.30);
   for (var i = 0; i < trk.mgs.length; i++){
     var m = trk.mgs[i];
-    m.g.gain.setTargetAtTime(motVol * (i === 0 ? 1 : 0.55), t, pulling ? 0.30 : 0.22);
+    m.g.gain.setTargetAtTime(motVol * (i === 0 ? 1 : 0.55), t, rolling ? 0.30 : 0.25);
     m.f.frequency.setTargetAtTime(420 + 830 * f, t, 0.30);
     trk.oscs[i].frequency.setTargetAtTime((46 + 86 * f) * m.k, t, 0.35);
   }
+}
+
+/* ===== 制动「呲——」声：急刹最大，普通制动小一些，随车速降低由大变小 ===== */
+
+var brk = null;
+
+function ensureBrake(){
+  if (brk) return;
+  var t = AC.currentTime;
+  var src = AC.createBufferSource();
+  src.buffer = noiseBuf(); src.loop = true;
+  var hp = AC.createBiquadFilter();
+  hp.type = 'highpass'; hp.frequency.value = 900; hp.Q.value = 0.5;
+  var bp = AC.createBiquadFilter();
+  bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.9;
+  var g = AC.createGain(); g.gain.value = 0.0001;
+  src.connect(hp); hp.connect(bp); bp.connect(g); g.connect(AMS);
+  src.start(t);
+  brk = { src: src, hp: hp, bp: bp, g: g };
+}
+
+function brakeUpdate(v){
+  ensureBrake();
+  var t = AC.currentTime;
+  var f = Math.min(1, Math.max(0, v / TR_CONST));   // 越慢越轻
+
+  var target = 0.0001, tc = 0.35;
+  if (game.ebOn && v > 0.05){
+    /* 急刹：长呲声，随车速降低由大减小 */
+    target = 0.05 + 0.14 * f;
+    brk.bp.frequency.setTargetAtTime(2400 + 1100 * f, t, 0.3);
+    tc = 0.25;
+  } else if (game.notch < 0 && v > 0.05){
+    /* 普通制动：同样的音色，音量小一档 */
+    target = 0.018 + 0.05 * f;
+    brk.bp.frequency.setTargetAtTime(2200 + 800 * f, t, 0.3);
+  }
+  brk.g.gain.setTargetAtTime(target, t, tc);
 }
 
 /* 行驶持续音：滚动噪声 + 电机底噪，随速度变化 */
@@ -224,6 +261,7 @@ function audioUpdate(v){
   if (!AC) return;
   ensureLoop();
   tractionUpdate(v);
+  brakeUpdate(v);
   var t = AC.currentTime;
   var sp = Math.min(1, Math.max(0, v / VMAX));
   rollG.gain.setTargetAtTime(0.010 + sp * 0.042, t, 0.25);
