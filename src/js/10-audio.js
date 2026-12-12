@@ -113,12 +113,11 @@ function soundDoorClose(){
   doorHiss(AC.currentTime + 0.55, 1.9, 0.075);
 }
 
-/* 发车：制动释放排气「噗」+ 低频轨道轰鸣 + 由低到高、偏温暖的牵引电机声 */
+/* 起步瞬间的一记「噗」：制动释放排气 + 车体被拉动的一下闷响 */
 function soundDepart(){
   if (!audioReady()) return;
   var t = AC.currentTime + 0.02;
 
-  /* ① 制动释放：一拍短促的排气噪声 */
   var bs = AC.createBufferSource(); bs.buffer = noiseBuf();
   var bbp = AC.createBiquadFilter();
   bbp.type = 'bandpass'; bbp.Q.value = 0.8;
@@ -126,44 +125,75 @@ function soundDepart(){
   bbp.frequency.exponentialRampToValueAtTime(320, t + 0.30);
   var bg = AC.createGain();
   bg.gain.setValueAtTime(0.0001, t);
-  bg.gain.linearRampToValueAtTime(0.16, t + 0.03);
+  bg.gain.linearRampToValueAtTime(0.20, t + 0.03);
   bg.gain.exponentialRampToValueAtTime(0.0006, t + 0.34);
   bs.connect(bbp); bbp.connect(bg); bg.connect(AMS);
   bs.start(t); bs.stop(t + 0.36);
 
-  /* ② 低频轰鸣：轨道与车体被拉动的闷响，缓慢抬起、拖长 */
-  var src = AC.createBufferSource();
-  src.buffer = noiseBuf(); src.loop = true;
-  var lp = AC.createBiquadFilter();
-  lp.type = 'lowpass'; lp.Q.value = 0.7;
-  lp.frequency.setValueAtTime(120, t);
-  lp.frequency.linearRampToValueAtTime(300, t + 3.4);
-  var g1 = AC.createGain();
-  g1.gain.setValueAtTime(0.0001, t);
-  g1.gain.linearRampToValueAtTime(0.28, t + 0.55);
-  g1.gain.linearRampToValueAtTime(0.16, t + 2.8);
-  g1.gain.exponentialRampToValueAtTime(0.0008, t + 4.2);
-  src.connect(lp); lp.connect(g1); g1.connect(AMS);
-  src.start(t); src.stop(t + 4.3);
+  var th = AC.createOscillator(), tg = AC.createGain();
+  th.type = 'triangle';
+  th.frequency.setValueAtTime(88, t);
+  th.frequency.exponentialRampToValueAtTime(44, t + 0.34);
+  tg.gain.setValueAtTime(0.0001, t);
+  tg.gain.linearRampToValueAtTime(0.22, t + 0.02);
+  tg.gain.exponentialRampToValueAtTime(0.0006, t + 0.50);
+  th.connect(tg); tg.connect(AMS);
+  th.start(t); th.stop(t + 0.54);
+}
 
-  /* ③ 牵引电机：两个略微失谐的三角波叠在一起，低通随转速打开，比纯锯齿柔和得多 */
-  var freqs = [[1.0, 0.115], [1.5, 0.062]];
-  for (var i = 0; i < freqs.length; i++){
+/* ===== 牵引持续音：只要在加速就一直响，80 km/h 之前越来越响，之后恒定 ===== */
+
+var TR_CONST = 80 / 3.6;   // 80 km/h ≈ 22.22 m/s，之后音量不再增长
+var trk = null;
+
+function ensureTraction(){
+  if (trk) return;
+  var t = AC.currentTime;
+
+  /* 低频轰鸣：噪声经低通 */
+  var rum = AC.createBufferSource();
+  rum.buffer = noiseBuf(); rum.loop = true;
+  var rlp = AC.createBiquadFilter();
+  rlp.type = 'lowpass'; rlp.Q.value = 0.7; rlp.frequency.value = 130;
+  var rg = AC.createGain(); rg.gain.value = 0.0001;
+  rum.connect(rlp); rlp.connect(rg); rg.connect(AMS);
+  rum.start(t);
+
+  /* 牵引电机：两个失谐三角波 + 低通 */
+  var oscs = [], mgs = [];
+  var base = [1.0, 1.51];
+  for (var i = 0; i < 2; i++){
     var o = AC.createOscillator();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(46 * freqs[i][0], t);
-    o.frequency.exponentialRampToValueAtTime(132 * freqs[i][0], t + 3.8);
+    o.type = 'triangle'; o.frequency.value = 46 * base[i];
     var f = AC.createBiquadFilter();
-    f.type = 'lowpass'; f.Q.value = 1.6;
-    f.frequency.setValueAtTime(420, t);
-    f.frequency.linearRampToValueAtTime(1250, t + 3.8);
-    var g = AC.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(freqs[i][1], t + 0.8);
-    g.gain.linearRampToValueAtTime(freqs[i][1] * 0.7, t + 3.0);
-    g.gain.exponentialRampToValueAtTime(0.0008, t + 4.4);
+    f.type = 'lowpass'; f.Q.value = 1.6; f.frequency.value = 420;
+    var g = AC.createGain(); g.gain.value = 0.0001;
     o.connect(f); f.connect(g); g.connect(AMS);
-    o.start(t); o.stop(t + 4.5);
+    o.start(t);
+    oscs.push(o); mgs.push({ f: f, g: g, k: base[i] });
+  }
+
+  trk = { rum: rum, rlp: rlp, rg: rg, oscs: oscs, mgs: mgs };
+}
+
+/* 依据车速与牵引状态刷新持续音的增益与音色 */
+function tractionUpdate(v){
+  ensureTraction();
+  var t = AC.currentTime;
+  var pulling = (game.notch > 0) && game.door === 'closed' && !game.ebOn && v > 0.05;
+  var f = Math.min(1, Math.max(0, v / TR_CONST));   // 0..1，80 km/h 封顶
+
+  /* 加速中：从很小一路涨到最大；不加速则淡出 */
+  var rumVol = pulling ? (0.045 + 0.175 * f) : 0.0001;
+  var motVol = pulling ? (0.030 + 0.115 * f) : 0.0001;
+
+  trk.rg.gain.setTargetAtTime(rumVol, t, pulling ? 0.30 : 0.22);
+  trk.rlp.frequency.setTargetAtTime(120 + 200 * f, t, 0.30);
+  for (var i = 0; i < trk.mgs.length; i++){
+    var m = trk.mgs[i];
+    m.g.gain.setTargetAtTime(motVol * (i === 0 ? 1 : 0.55), t, pulling ? 0.30 : 0.22);
+    m.f.frequency.setTargetAtTime(420 + 830 * f, t, 0.30);
+    trk.oscs[i].frequency.setTargetAtTime((46 + 86 * f) * m.k, t, 0.35);
   }
 }
 
@@ -193,6 +223,7 @@ function ensureLoop(){
 function audioUpdate(v){
   if (!AC) return;
   ensureLoop();
+  tractionUpdate(v);
   var t = AC.currentTime;
   var sp = Math.min(1, Math.max(0, v / VMAX));
   rollG.gain.setTargetAtTime(0.010 + sp * 0.042, t, 0.25);
