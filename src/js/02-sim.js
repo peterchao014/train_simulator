@@ -32,6 +32,8 @@ function update(dt){
   if (game.v > VMAX) game.v = VMAX;
   game.dist += game.v * dt;
 
+  if (typeof audioUpdate === 'function') audioUpdate(game.v);
+
   var remain = game.nextStop - game.dist;
   var nearMark = Math.abs(remain) <= 7;
 
@@ -126,6 +128,7 @@ function doOpenDoor(){
   game.dwell = 0;
   game.dwellReady = false;
   game.stoppedAt = true;
+  soundDoorOpen();
   toast('开门中…', '#9fe8ff');
 }
 
@@ -134,6 +137,7 @@ function doCloseDoor(){
   if (game.dwell < game.dwellNeed){ toast('还要等 ' + (game.dwellNeed - game.dwell).toFixed(1) + ' 秒才能关门', '#ffce63'); return; }
   game.door = 'closing';
   game.doorP = 1;
+  soundDoorClose();
   toast('关门中…', '#9fe8ff');
 }
 

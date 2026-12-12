@@ -27,7 +27,8 @@ var game = {
   ebOn: false,        // 急刹进行中
   eb: 0,              // 急刹冷却剩余秒数
   aboutScroll: 0,     // “关于”页的滚动量（px）
-  soundOn: true       // 设置项：声音开关
+  soundOn: true,      // 设置项：声音开关
+  sndRun: false       // 发车音效是否已触发（起步一次）
 };
 
 /* 声音开关的持久化（file:// 下 localStorage 可能不可用，全部包起来） */

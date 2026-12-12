@@ -83,6 +83,7 @@ function inRect(r, p, pad){
 var aboutDrag = false, aboutLastY = 0;
 
 window.addEventListener('pointerdown', function(e){
+  audioResume();
   var p = toLocal(e.clientX, e.clientY);
   if (game.screen === 'menu'){
     var M = menuGeom();
@@ -117,6 +118,7 @@ window.addEventListener('pointerdown', function(e){
     if (inRect(ST.sound, tp, gH * 0.012)){
       game.soundOn = !game.soundOn;
       saveSoundPref();
+      applyAudioSetting();
     } else if (inRect(ST.back, tp, 0)){
       game.screen = 'menu'; lastT = 0;
     }
