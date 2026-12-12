@@ -241,6 +241,13 @@ function drawSelect(ts){
   ctx.restore();
 }
 
+/* 当前线路的站点数（磁浮只有两站）——绘制与点击命中都用它 */
+function routeStationCount(){
+  var c = isMag() ? MAG_CITY : (game.pickCity || '北京');
+  var C = isMag() ? MAG_CITIES[c] : CITIES[c];
+  return Math.max(2, (C && C.names ? C.names.length : 6));
+}
+
 function routeGeom(n){
   n = n || 6;
   var w = Math.min(gW * 0.36, gH * 2.0);
@@ -262,7 +269,7 @@ function drawRoute(ts){
   var c = (isMag() ? MAG_CITY : (game.pickCity || '北京'));
   var C = (isMag() ? MAG_CITIES[c] : CITIES[c]);
   txt(c + ' · 线路图', gW * 0.09, gH * 0.235, gH * 0.105, '#eef5ff', 'left', 800);
-  var NS = Math.max(2, C.names.length);
+  var NS = routeStationCount();
   var G = routeGeom(NS);
   /* 连接线 */
   var ly0 = G.rows[0].y + G.rows[0].h * 0.5, ly1 = G.rows[NS - 1].y + G.rows[NS - 1].h * 0.5;

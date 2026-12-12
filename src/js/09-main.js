@@ -118,7 +118,7 @@ window.addEventListener('pointerdown', function(e){
     e.preventDefault(); return;
   }
   if (game.screen === 'route'){
-    var RG = routeGeom();
+    var RG = routeGeom(routeStationCount());
     var rp = [p[0] / MENU_SCALE, p[1] / MENU_SCALE];
     if (inRect(RG.go, rp, 0)){ startCity(game.pickCity || '北京'); e.preventDefault(); return; }
     if (inRect(RG.back, rp, 0)){ game.screen = 'select'; e.preventDefault(); return; }
