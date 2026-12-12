@@ -22,7 +22,7 @@ var game = {
   plats: [],          // 已存在过的站台世界里程区间（驶离时短期保留，避免站台突然消失）
   msg: '', msgColor: '#9fe8ff', msgT: -9999,
   screen: 'menu',     // menu / about / play / select / route
-  city: '', env: null, rain: false, wiper: false, over: 0, pickCity: '',
+  city: '', env: null, rain: false, wiper: false, lampOn: false, over: 0, pickCity: '',
   paused: false,      // 暂停面板
   ebOn: false,        // 急刹进行中
   eb: 0,              // 急刹冷却剩余秒数
@@ -80,15 +80,15 @@ var CITY_KEYS = ['北京', '上海', '重庆'];
 /* 磁浮模式只有上海，两个站名循环（龙阳路 / 浦东国际机场），全线高架 */
 var MAG_CITY = '上海';
 var MAG_CITIES = {
-  '上海': { env: [1,1,1,1,1,1],
-            names: ['龙阳路','浦东国际机场','龙阳路','浦东国际机场','龙阳路','浦东国际机场'],
-            desc: '磁浮示范线 · 全线高架 · 站间 30 km' }
+  '上海': { env: [1,1],
+            names: ['龙阳路','浦东国际机场'],
+            desc: '磁浮示范线 · 全线高架 · 站间 15 km' }
 };
 
 var STATION0 = 1000, STATION_GAP = 1200;
 
-/* 上海磁浮示范线：龙阳路 — 浦东国际机场，实际里程约 30 km */
-var MAG_GAP = 30000;
+/* 磁浮线：只保留两站（龙阳路 — 浦东国际机场），站间 15 km */
+var MAG_GAP = 15000;
 
 function gapNow(){ return isMag() ? MAG_GAP : STATION_GAP; }
 
@@ -157,7 +157,7 @@ function startCity(c){
   game.env = C.env.slice();
   game.rain = (C.env.indexOf(1) >= 0) ? (Math.random() < 0.5) : false;
   RAIN.on = game.rain; RAIN.drops.length = 0; RAIN.wipe = 0; RAIN.clear = 0; RAIN.phase = 0;
-  game.wiper = false;
+  game.wiper = false; game.lampOn = false;
   game.dist = STATION0; game.odoBase = STATION0; game.nextStop = STATION0;
   game.v = 0; game.notch = 0; game.stations = 0; game.plats = [];
   game.door = 'open'; game.doorP = 1; game.dwell = 0; game.dwellReady = false;

@@ -1,6 +1,9 @@
 /* 地铁驾驶模拟器 · 模块：02-sim.js */
 'use strict';
 
+/* 磁浮：最高加速度 150 km/h·s、最大常用减速度 80 km/h·s（换算成 m/s²） */
+var MAG_A = 150 / 3.6, MAG_B = 80 / 3.6;
+
 function update(dt){
   if (game.paused) return;      // 暂停：物理与计时全部冻结
   var n = game.notch;
@@ -12,10 +15,10 @@ function update(dt){
       var tn = performance.now();
       if (tn - game.msgT > 1200) toast('列车门未关，无法发车', '#ff8a8a');
     } else {
-      a = (n / 100) * (isMag() ? 3.30 : 1.85);   // 牵引：1..100 加速（磁浮起步更快）
+      a = (n / 100) * (isMag() ? MAG_A : 1.85);   // 牵引：1..100 加速（磁浮 150 km/h·s）
     }
   }
-  else if (n < 0)   a = (n / 30) * (isMag() ? 3.10 : 2.35);   // 制动：-1..-30 减速
+  else if (n < 0)   a = (n / 30) * (isMag() ? MAG_B : 2.35);   // 制动：-1..-30（磁浮 80 km/h·s）
   else              a = 0;                    // 0：匀速惰行
 
   /* 急刹车：-50 m/s²，直到停稳；停稳后进入 15s 冷却 */

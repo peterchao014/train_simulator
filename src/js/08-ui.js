@@ -241,12 +241,14 @@ function drawSelect(ts){
   ctx.restore();
 }
 
-function routeGeom(){
+function routeGeom(n){
+  n = n || 6;
   var w = Math.min(gW * 0.36, gH * 2.0);
-  var x = gW * 0.09, y0 = gH * 0.285, step = gH * 0.098;
+  var x = gW * 0.09, y0 = gH * 0.285;
+  var step = n <= 3 ? gH * 0.150 : gH * 0.098;      // 站点少时拉开一些
   var rows = [];
-  for (var i = 0; i < 6; i++) rows.push({ x: x, y: y0 + i * step, w: w, h: gH * 0.078 });
-  var by = y0 + 6 * step + gH * 0.012;
+  for (var i = 0; i < n; i++) rows.push({ x: x, y: y0 + i * step, w: w, h: gH * 0.078 });
+  var by = y0 + n * step + gH * 0.012;
   return { rows: rows, lineX: x + w * 0.055,
            go: { x: x, y: by, w: w * 0.55, h: gH * 0.082 },
            back: { x: x + w * 0.55 + w * 0.05, y: by, w: w * 0.40, h: gH * 0.082 } };
@@ -260,14 +262,15 @@ function drawRoute(ts){
   var c = (isMag() ? MAG_CITY : (game.pickCity || '北京'));
   var C = (isMag() ? MAG_CITIES[c] : CITIES[c]);
   txt(c + ' · 线路图', gW * 0.09, gH * 0.235, gH * 0.105, '#eef5ff', 'left', 800);
-  var G = routeGeom();
+  var NS = Math.max(2, C.names.length);
+  var G = routeGeom(NS);
   /* 连接线 */
-  var ly0 = G.rows[0].y + G.rows[0].h * 0.5, ly1 = G.rows[5].y + G.rows[5].h * 0.5;
+  var ly0 = G.rows[0].y + G.rows[0].h * 0.5, ly1 = G.rows[NS - 1].y + G.rows[NS - 1].h * 0.5;
   ctx.strokeStyle = 'rgba(120,160,200,0.45)';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(G.lineX, ly0); ctx.lineTo(G.lineX, ly1); ctx.stroke();
-  for (var i = 0; i < 6; i++){
-    var r = G.rows[i], over = C.env[i];
+  for (var i = 0; i < NS; i++){
+    var r = G.rows[i], over = C.env[i % C.env.length];
     var cy2 = r.y + r.h * 0.5;
     /* 站点圆点 */
     ctx.beginPath();

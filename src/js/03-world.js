@@ -1,6 +1,10 @@
 /* 地铁驾驶模拟器 · 模块：03-world.js */
 'use strict';
 
+/* 隧道/线路细节的可见距离：开灯后视距拉远、亮度提高；关灯只剩侧墙灯照明，视距变近 */
+function tunFar(){ return game.lampOn ? 168 : 80; }
+function tfog(z){ return clamp((z - 6) / (game.lampOn ? 135 : 56), 0, 1); }
+
 /* 隧道灯具的纵向间距（米）：相邻两盏灯的距离 */
 var LAMP_GAP = 9.0;
 
@@ -21,7 +25,8 @@ function wallLitColor(b){ return mix(WALL_F, WALL_LIT, clamp(b, 0, 1)); }
 function drawBands(){
   /* 洞体只填一整块面，不切片、不描边，所以完全没有分界线；
      立体感由“以灭点为圆心的光渐变 + 拱顶背光 + 灯具柔光”堆出来。 */
-  var zN = 1.06, zF = 80;
+  var lit = !!game.lampOn;
+  var zN = 1.06, zF = tunFar();
   var pA = profAt(game.dist + zN);
 
   function cavityPath(prof, z){
@@ -38,15 +43,27 @@ function drawBands(){
 
   // 光从近处往深处衰减：灭点最暗，越靠近镜头越亮
   var far = P(0, 1.85, zF);
-  var rad = Math.max(gW, gH) * 0.52;
+  var rad = Math.max(gW, gH) * (lit ? 0.60 : 0.52);
   var rg = ctx.createRadialGradient(far[0], far[1], 0, far[0], far[1], rad);
-  rg.addColorStop(0.000, 'rgb(8,10,14)');
-  rg.addColorStop(0.140, 'rgb(30,35,44)');
-  rg.addColorStop(0.300, 'rgb(62,70,84)');
-  rg.addColorStop(0.480, 'rgb(92,102,119)');
-  rg.addColorStop(0.680, 'rgb(112,124,142)');
-  rg.addColorStop(0.850, 'rgb(126,138,156)');
-  rg.addColorStop(1.000, 'rgb(140,152,170)');
+  if (lit){
+    /* 开灯：整条洞体提亮，深处不再一口吃掉，视距明显变远 */
+    rg.addColorStop(0.000, 'rgb(48,55,66)');
+    rg.addColorStop(0.140, 'rgb(84,92,106)');
+    rg.addColorStop(0.300, 'rgb(118,128,144)');
+    rg.addColorStop(0.480, 'rgb(146,158,176)');
+    rg.addColorStop(0.680, 'rgb(166,178,196)');
+    rg.addColorStop(0.850, 'rgb(180,192,210)');
+    rg.addColorStop(1.000, 'rgb(192,204,220)');
+  } else {
+    /* 关灯：只有侧墙的灯照着，远处很快沉进黑暗 */
+    rg.addColorStop(0.000, 'rgb(5,6,9)');
+    rg.addColorStop(0.140, 'rgb(20,24,31)');
+    rg.addColorStop(0.300, 'rgb(44,50,61)');
+    rg.addColorStop(0.480, 'rgb(68,76,89)');
+    rg.addColorStop(0.680, 'rgb(88,98,113)');
+    rg.addColorStop(0.850, 'rgb(102,113,129)');
+    rg.addColorStop(1.000, 'rgb(116,127,143)');
+  }
   cavityPath(pA, zN);
   ctx.fillStyle = rg;
   ctx.fill();
@@ -55,7 +72,7 @@ function drawBands(){
   if (tun > 0.02){
     /* 拱顶背光：越往上越暗，塑造圆弧的转折 */
     var vg = ctx.createLinearGradient(0, cyS - gH * 0.48, 0, cyS + gH * 0.14);
-    vg.addColorStop(0, 'rgba(0,0,0,' + (0.46 * tun).toFixed(3) + ')');
+    vg.addColorStop(0, 'rgba(0,0,0,' + ((lit ? 0.28 : 0.50) * tun).toFixed(3) + ')');
     vg.addColorStop(0.40, 'rgba(0,0,0,' + (0.12 * tun).toFixed(3) + ')');
     vg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = vg;
@@ -66,12 +83,12 @@ function drawBands(){
     ctx.globalCompositeOperation = 'lighter';
     for (kk = 0; kk < 12; kk++){
       lz = (bK + kk) * LS + 3 - game.dist;
-      if (lz < 1.5 || lz > 52) continue;
-      fade = 1 - fog(lz) * 0.85;
+      if (lz < 1.5 || lz > (lit ? 128 : 46)) continue;
+      fade = 1 - tfog(lz) * 0.85;
       near = clamp((lz - 1.5) / 3.4, 0, 1);
       lp = P(LAMP_X, LAMP_CY - 0.15, lz);
       lr = 2.0 * FOCAL / lz;
-      ctx.globalAlpha = 0.18 * fade * near * tun;
+      ctx.globalAlpha = (lit ? 0.26 : 0.16) * fade * near * tun;
       ctx.drawImage(glowSprite, lp[0] - lr * 1.2, lp[1] - lr * 1.35,
                     lr * 2.4, lr * 2.7);
     }
@@ -98,6 +115,7 @@ function drawBands(){
 
 function drawFloor(){
   var zl = [1.12, 1.4, 1.8, 2.4, 3.2, 4.3, 5.8, 7.8, 10.5, 14, 19, 26, 36, 50, 68, 84];
+  if (game.lampOn) zl.push(112, 148);
   var i, p, leftTop = null;
   ctx.beginPath();
   for (i = 0; i < zl.length; i++){
@@ -128,13 +146,14 @@ function drawFloor(){
   var tun = 1 - clamp(envAt(game.dist + 2), 0, 1);
   if (tun > 0.02){
     var LS = LAMP_GAP, bK = Math.floor(game.dist / LS), kk, lz, fp, fr;
+    var lit2 = !!game.lampOn;
     ctx.globalCompositeOperation = 'lighter';
     for (kk = 0; kk < 12; kk++){
       lz = (bK + kk) * LS + 3 - game.dist;
-      if (lz < 1.3 || lz > 46) continue;
+      if (lz < 1.3 || lz > (lit2 ? 110 : 42)) continue;
       fp = P(-0.55, 0.02, lz);
       fr = 2.30 * FOCAL / lz;
-      ctx.globalAlpha = 0.20 * (1 - fog(lz) * 0.78) *
+      ctx.globalAlpha = (game.lampOn ? 0.27 : 0.19) * (1 - tfog(lz) * 0.78) *
                         clamp((lz - 1.3) / 3.2, 0, 1) * tun;
       ctx.drawImage(glowSprite, fp[0] - fr * 1.55, fp[1] - fr * 0.52,
                     fr * 3.1, fr * 1.04);
@@ -171,7 +190,7 @@ function drawWalkway(){
     ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
     ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(150,170,190,' + (0.14 * (1 - fog(z1) * 0.7)) + ')';
+    ctx.fillStyle = 'rgba(150,170,190,' + (0.14 * (1 - tfog(z1) * 0.7)) + ')';
     ctx.fill();
   }
 
@@ -202,7 +221,7 @@ function drawTies(){
   var i, a1, a2, b1, b2, f;
   for (i = 0; i < zs.length; i++){
     z = zs[i];
-    f = fog(z);
+    f = tfog(z);
     a1 = P(-1.15, 0.03, z);
     a2 = P( 1.15, 0.03, z);
     b1 = P( 1.15, 0.03, z + 0.16);
@@ -379,7 +398,7 @@ function drawLamps(){
   var i, p, r, fade, nearFade;
   for (i = 0; i < zs.length; i++){
     z = zs[i];
-    fade = 1 - fog(z) * 0.85;
+    fade = 1 - tfog(z) * 0.85;
     /* 灯即将掠过头顶时淡出，避免近距离光斑突然消失造成的闪烁 */
     nearFade = clamp((z - 1.7) / 3.6, 0, 1);
     fade *= nearFade;
@@ -421,14 +440,14 @@ function drawStation(){
   var z = game.nextStop - game.dist + STOP_BACK;   // 端墙 / 停牌 / 红绿灯
   var mz = z - STOP_BACK;                          // 地面停车标
   if (z < 1.0 || z > 245) return;
-  var f = fog(z);
+  var f = tfog(z);
   var nearA = clamp((z - 2.0) / 5, 0, 1);          // 贴近时淡出，避免大色块
 
   /* 地面上：站台末端平面补一道与屏蔽门同高的黑框玻璃栅栏，封住端头（磁浮无栅栏） */
   if (OVST && !isMag()){
     var ez = stE - game.dist;                      // 站台真正的末端平面
     if (ez > 1.2 && ez < 245){
-      var ea = (1 - fog(ez) * 0.85) * clamp((ez - 1.2) / 4, 0, 1);
+      var ea = (1 - tfog(ez) * 0.85) * clamp((ez - 1.2) / 4, 0, 1);
       var ex1 = 2.795, ex2 = 5.598, ey1 = 0.952, ey2 = GWTOP, eb = 0.075, ec = 'rgb(12,14,18)';
       quad4p(P(ex1, ey1, ez), P(ex2, ey1, ez), P(ex2, ey2, ez), P(ex1, ey2, ez),
              'rgba(196,222,242,' + (0.22 * ea).toFixed(3) + ')', 1);
@@ -513,7 +532,7 @@ function drawStation(){
     ctx.moveTo(c1[0], c1[1]); ctx.lineTo(c2[0], c2[1]);
     ctx.lineTo(c3[0], c3[1]); ctx.lineTo(c4[0], c4[1]);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(255,214,110,' + (0.85 - fog(mz) * 0.6) + ')';
+    ctx.fillStyle = 'rgba(255,214,110,' + (0.85 - tfog(mz) * 0.6) + ')';
     ctx.fill();
   }
 
@@ -642,7 +661,7 @@ function drawWires(){
       a = P(xs[j], 3.60, zs[i]);
       b = P(xs[j], 3.60, zs[i + 1]);
       if (!isFinite(a[0]) || !isFinite(b[0])) continue;
-      var fw = fog(Math.max(0.4, zs[i]));
+      var fw = tfog(Math.max(0.4, zs[i]));
       var al = 0.86 * (1 - fw * 0.72);
       if (al <= 0.02) continue;
       var zc = (zs[i] + zs[i + 1]) * 0.5;
@@ -700,7 +719,7 @@ function drawPlatform(){
     var z2 = Math.min(wSeg + step - game.dist, zB);
     if (z >= zB) break;
     if (z2 <= z) break;
-    var f = fog((z + z2) * 0.5);
+    var f = tfog((z + z2) * 0.5);
     var sh = 1 - f * 0.95;
     quadZ(2.795, 0.00, 2.795, 0.950, z, z2, EDGE, sh * 0.9);   // 边缘立面
     quadZ(2.80, 0.952, 5.60, 0.952, z, z2, FLOOR, sh);          // 台面
@@ -714,7 +733,7 @@ function drawPlatform(){
     var LW1 = 0.952, LW2 = GWTOP, LWX = 2.772, LWB = 0.075, LWC = [12, 14, 18];
     var lzA = Math.max(zA, 0.9), lzB = Math.min(zB, 70);
     if (lzB > lzA + 0.1){
-      var lf = fog((lzA + lzB) * 0.5), la = 1 - lf * 0.85;
+      var lf = tfog((lzA + lzB) * 0.5), la = 1 - lf * 0.85;
       quad4p(P(LWX, LW1, lzA), P(LWX, LW2, lzA), P(LWX, LW2, lzB), P(LWX, LW1, lzB),
              'rgba(196,222,242,' + (0.20 * la).toFixed(3) + ')', 1);
       quadZ(LWX, LW2 - LWB, LWX, LW2, lzA, lzB, LWC, 1);
@@ -738,7 +757,7 @@ function drawPlatform(){
     for (var wgp = wgp0; wgp < game.dist + wpB; wgp += PWg){
       var gza = Math.max(wgp - game.dist, wpA), gzb = Math.min(wgp + PWg - game.dist, wpB);
       if (gzb <= gza + 0.03) continue;
-      var gf = fog((gza + gzb) * 0.5), ga = 1 - gf * 0.85;
+      var gf = tfog((gza + gzb) * 0.5), ga = 1 - gf * 0.85;
       // 两扇玻璃（中间一道竖框，看起来像对开门）
       var gmid = (gza + gzb) / 2;
       quad4p(P(5.597, GW1, gza), P(5.597, GW2, gza), P(5.597, GW2, gmid), P(5.597, GW1, gmid),
@@ -758,7 +777,7 @@ function drawPlatform(){
   if (OVST && isMag()){
     var cA = Math.max(zA, 0.9), cB = Math.min(zB, 78);
     if (cB > cA + 0.1){
-      var cf = fog((cA + cB) * 0.5), ca = 1 - cf * 0.92;
+      var cf = tfog((cA + cB) * 0.5), ca = 1 - cf * 0.92;
       quadZ(2.74, 3.06, 5.70, 3.06, cA, cB, [228, 234, 240], ca);          // 顶棚底面
       quad4p(P(2.74, 2.97, cA), P(2.74, 3.06, cA), P(2.74, 3.06, cB), P(2.74, 2.97, cB), 'rgb(196,206,216)', ca);
       quad4p(P(5.70, 2.97, cA), P(5.70, 3.06, cA), P(5.70, 3.06, cB), P(5.70, 2.97, cB), 'rgb(196,206,216)', ca);
@@ -788,7 +807,7 @@ function drawPlatform(){
         var z2x = Math.min(wv2 + SEG - game.dist, seMax);
         if (z2x <= z1) continue;
         var pa = P(sx, 0.955, z1), pb = P(sx, 0.955, z2x);
-        ctx.globalAlpha = 0.36 * (1 - fog((z1 + z2x) * 0.5));
+        ctx.globalAlpha = 0.36 * (1 - tfog((z1 + z2x) * 0.5));
         ctx.strokeStyle = '#7e8c9c';
         ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
       }
@@ -802,7 +821,7 @@ function drawPlatform(){
       var gapPx = 0.70 * FOCAL / (zz * zz) * (CAMY - 0.95);
       if (gapPx < 1.1) continue;                    // 太密就不画，避免摩尔纹
       var c1 = P(2.80, 0.955, zz), c2 = P(5.60, 0.955, zz);
-      ctx.globalAlpha = 0.34 * (1 - fog(zz)) * clamp((gapPx - 1.1) / 1.6, 0, 1);
+      ctx.globalAlpha = 0.34 * (1 - tfog(zz)) * clamp((gapPx - 1.1) / 1.6, 0, 1);
       ctx.strokeStyle = '#7e8c9c';
       ctx.beginPath(); ctx.moveTo(c1[0], c1[1]); ctx.lineTo(c2[0], c2[1]); ctx.stroke();
     }
@@ -813,7 +832,7 @@ function drawPlatform(){
       var vz = wv - game.dist;
       if (vz < 1.2 || OVST) continue;
       var e1 = P(5.594, 0.96, vz), e2 = P(5.594, 2.92, vz);
-      ctx.globalAlpha = 0.26 * (1 - fog(vz));
+      ctx.globalAlpha = 0.26 * (1 - tfog(vz));
       ctx.strokeStyle = '#8e9aa8';
       ctx.beginPath(); ctx.moveTo(e1[0], e1[1]); ctx.lineTo(e2[0], e2[1]); ctx.stroke();
     }
@@ -826,7 +845,7 @@ function drawPlatform(){
       var zd = Math.min(wd + 2.0 - game.dist, seMax);
       if (zd <= zc) continue;
       var d1 = P(5.594, 1.55, zc), d2 = P(5.594, 1.55, zd);
-      ctx.globalAlpha = 0.22 * (1 - fog((zc + zd) * 0.5));
+      ctx.globalAlpha = 0.22 * (1 - tfog((zc + zd) * 0.5));
       ctx.strokeStyle = '#8e9aa8';
       ctx.beginPath(); ctx.moveTo(d1[0], d1[1]); ctx.lineTo(d2[0], d2[1]); ctx.stroke();
     }
@@ -842,7 +861,7 @@ function drawPlatform(){
   for (var w2 = firstW; w2 <= lastW + 0.01; w2 += LAMP_STEP){
     var z3 = w2 - game.dist;
     if (z3 < 1.3) continue;
-    var f2 = fog(z3);
+    var f2 = tfog(z3);
     var nearFade = clamp((z3 - 1.2) / 3.0, 0, 1);
     var pp = P(LAMP_X, LAMP_Y, z3);
     var r = 0.88 * FOCAL / z3;
@@ -933,7 +952,7 @@ function drawScreenDoors(){
     var z2 = Math.min(w + PW - game.dist, zB);
     if (z2 <= z1 + 0.05) continue;
     var zc = (z1 + z2) / 2;
-    var f = fog(zc);
+    var f = tfog(zc);
     var near = clamp((z1 - 0.9) / 1.4, 0, 1);         // 掠过头顶时淡出
     var al = near * (1 - f * 0.85);
 
@@ -1063,7 +1082,7 @@ function drawPortal(){
   if (!r || r.k < 0.12) return;
   var z = r.top - game.dist;
   if (z < 2.0 || z > 300) return;
-  var f = fog(z), s = 1 - f * 0.22;
+  var f = tfog(z), s = 1 - f * 0.22;
   var a0 = clamp((r.k - 0.14) / 0.26, 0, 1) * s;
   if (a0 < 0.04) return;
 
@@ -1113,7 +1132,7 @@ function drawVignette(){
 function drawPlatCapStart(){
   var z = (stS + PLAT_IN) - game.dist;
   if (z < 0.8 || z > 120) return;
-  var f = fog(z);
+  var f = tfog(z);
   var a = clamp((z - 0.8) / 2.2, 0, 1);
   if (a < 0.03) return;
   var sh = 1 - f * 0.95;

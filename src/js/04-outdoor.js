@@ -25,6 +25,9 @@ function drawOutdoor(over){
   ctx.fillStyle = hz;
   ctx.fillRect(0, hy, gW, gH - hy);
 
+  /* 桥下的城市地面（先铺地，楼才站得住） */
+  drawCityGround(rainy);
+
   /* 高架桥桥面：整片白色砖瓦 + 一条连续渐变（不再按段切线，避免出现分割线） */
   var DZ0 = 2.0, DZ1 = 96;
   var dA = P(-5.15, 0.0, DZ0), dB = P(-5.15, 0.0, DZ1),
@@ -76,6 +79,8 @@ function drawOutdoor(over){
 
   /* 线路两侧的三维建筑：世界里程锚定，随车滚动 */
   drawCityBuildings(rainy);
+  /* 高架桥外侧面：把桥面边缘到地面之间封住，不再透出天空 */
+  drawBridgeSide(rainy);
 
   /* 高架桥护栏：墙身连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走
      磁浮段没有栅栏，只剩一道很低的女儿墙 */
@@ -135,7 +140,7 @@ function shadeCol(c1, c2, t){
                   Math.round(c1[2] + (c2[2]-c1[2])*t) + ')';
 }
 
-function polyFill(pts, col, al, stroke){
+function polyFillB(pts, col, al, stroke){
   if (!isFinite(pts[0][0]) || !isFinite(pts[2][0])) return;
   ctx.globalAlpha = al;
   ctx.beginPath();
@@ -148,27 +153,51 @@ function polyFill(pts, col, al, stroke){
   ctx.globalAlpha = 1;
 }
 
+/* 桥下城市地面：从桥边一直铺到远处，远近用雾色过渡 */
+function drawCityGround(rainy){
+  var mag = isMag();
+  var BASE = mag ? -21 : -19;
+  var hazeD = rainy ? [150, 160, 172] : [178, 198, 214];
+  var bands = [[2.2, 24], [24, 64], [64, 140], [140, 260], [260, 430]];
+  var s;
+  for (var bi = 0; bi < bands.length; bi++){
+    var fa = bfog((bands[bi][0] + bands[bi][1]) * 0.5);
+    var gc = shadeCol(rainy ? [100, 108, 118] : [136, 147, 159], hazeD, fa * 0.9);
+    for (s = -1; s <= 1; s += 2){
+      polyFillB([P(s * 4.95, BASE, bands[bi][0]), P(s * 260, BASE, bands[bi][0]),
+                 P(s * 260, BASE, bands[bi][1]), P(s * 4.95, BASE, bands[bi][1])], gc, 1);
+    }
+  }
+}
+
+/* 高架桥的桥身外侧面：把桥面边缘封到地面，避免“桥旁边是透明的” */
+function drawBridgeSide(rainy){
+  var zA = 2.0, zB = 430;
+  var top = rainy ? 'rgb(172,180,190)' : 'rgb(206,213,222)';
+  var bot = rainy ? 'rgb(120,128,138)' : 'rgb(158,167,178)';
+  var xs = isMag() ? [-5.15, 5.0] : [-5.15, 5.0];
+  for (var i = 0; i < 2; i++){
+    var x = xs[i];
+    /* 梁体（0 ~ -2.6m） */
+    polyFillB([P(x, 0, zA), P(x, 0, zB), P(x, -2.6, zB), P(x, -2.6, zA)], top, 1);
+    /* 梁下的阴影带（-2.6 ~ -3.4m），让桥体有厚度 */
+    polyFillB([P(x, -2.6, zA), P(x, -2.6, zB), P(x, -3.4, zB), P(x, -3.4, zA)], bot, 1);
+  }
+}
+
+/* 建筑/地面用的视距雾（比隧道远得多） */
+function bfog(z){ return clamp((z - 8) / 210, 0, 1); }
+
 function drawCityBuildings(rainy){
   var STEP = 15;                       // 每 15m 一组
-  var ZMAX = 210;
+  var ZMAX = 430;
   var mag = isMag();
   var BASE = mag ? -21 : -19;          // 桥下城市地面
   var hazeD = rainy ? [150, 160, 172] : [178, 198, 214];
   var baseZ = Math.floor(game.dist / STEP) * STEP;
   var list = [], k, s;
 
-  /* —— 桥下城市地面（先铺地，楼才站得住）—— */
-  var bands = [[3, 22], [22, 60], [60, 130], [130, 250]];
-  for (var bi = 0; bi < bands.length; bi++){
-    var fa = fog((bands[bi][0] + bands[bi][1]) * 0.5);
-    var gc = shadeCol(rainy ? [104, 112, 122] : [136, 147, 159], hazeD, fa * 0.85);
-    for (s = -1; s <= 1; s += 2){
-      polyFill([P(s * 6.6, BASE, bands[bi][0]), P(s * 150, BASE, bands[bi][0]),
-                P(s * 150, BASE, bands[bi][1]), P(s * 6.6, BASE, bands[bi][1])], gc, 1);
-    }
-  }
-
-  for (k = 0; k < 16; k++){
+  for (k = 0; k < 30; k++){
     var wz = baseZ + k * STEP;
     var zN = wz - game.dist;
     if (zN > ZMAX || zN + STEP < 3) continue;
@@ -191,7 +220,7 @@ function drawCityBuildings(rainy){
     var B = list[k];
     var zF = B.z + B.d, zN2 = B.z;
     if (zF < 2.4) continue;
-    var f = fog(Math.max(2.6, zN2 + B.d * 0.5)) * 0.72;
+    var f = bfog(Math.max(2.6, zN2 + B.d * 0.5)) * 0.78;
     var fade = 1 - f * 0.62;
     if (fade <= 0.05) continue;
 
@@ -206,17 +235,17 @@ function drawCityBuildings(rainy){
 
     /* 靠线路一侧的立面 */
     var xIn = B.s > 0 ? B.x0 : B.x1;
-    polyFill([P(xIn, y0, zN2), P(xIn, y1, zN2), P(xIn, y1, zF), P(xIn, y0, zF)],
+    polyFillB([P(xIn, y0, zN2), P(xIn, y1, zN2), P(xIn, y1, zF), P(xIn, y0, zF)],
              faceSide, al);
     /* 朝向司机的一面 */
-    polyFill([P(B.x0, y0, zN2), P(B.x1, y0, zN2), P(B.x1, y1, zN2), P(B.x0, y1, zN2)],
+    polyFillB([P(B.x0, y0, zN2), P(B.x1, y0, zN2), P(B.x1, y1, zN2), P(B.x0, y1, zN2)],
              faceNear, al, edge);
     /* 屋顶 */
-    polyFill([P(B.x0, y1, zN2), P(B.x1, y1, zN2), P(B.x1, y1, zF), P(B.x0, y1, zF)],
+    polyFillB([P(B.x0, y1, zN2), P(B.x1, y1, zN2), P(B.x1, y1, zF), P(B.x0, y1, zF)],
              faceTop, al);
 
     /* 窗格：只在近处画，整栋楼合成一条路径一次填充 */
-    if (zN2 < 105 && al > 0.12){
+    if (zN2 < 150 && al > 0.12){
       var cols = clamp(Math.round((B.x1 - B.x0) / 3.2), 2, 5) | 0;
       var rows = clamp(Math.round(B.h / 3.6), 3, 12) | 0;
       ctx.globalAlpha = (1 - f * 0.55) * (rainy ? 0.58 : 0.44);

@@ -159,6 +159,11 @@ window.addEventListener('pointerdown', function(e){
     game.wiper = !game.wiper;
     e.preventDefault(); return;
   }
+  if (inRect(lampGeom(), p, gH * 0.012)){
+    game.lampOn = !game.lampOn;
+    toast(game.lampOn ? '照明灯已开 · 隧道视距拉远' : '照明灯已关 · 只剩侧墙灯照明', '#9fe8ff');
+    e.preventDefault(); return;
+  }
   if (inRect(ebrakeGeom(), p, gH * 0.012)){
     if (game.eb > 0){
       toast('急刹冷却中 · 还需 ' + Math.ceil(game.eb) + ' 秒', '#ffcd66');

@@ -264,13 +264,15 @@ function cabBtnsGeom(){
   return {
     wiper:   { x: right - w, y: y, w: w, h: h },
     ebrake:  { x: right - w * 2 - gH * 0.018, y: y, w: w, h: h },
-    door:    { x: right - w * 3 - gH * 0.036, y: y, w: w, h: h }
+    lamp:    { x: right - w * 3 - gH * 0.036, y: y, w: w, h: h },
+    door:    { x: right - w * 4 - gH * 0.054, y: y, w: w, h: h }
   };
 }
 
 function wiperGeom(){ return cabBtnsGeom().wiper; }
 function ebrakeGeom(){ return cabBtnsGeom().ebrake; }
 function doorGeom(){ return cabBtnsGeom().door; }
+function lampGeom(){ return cabBtnsGeom().lamp; }
 
 /* 竖排文字（每个字单独一行，自动缩到按钮宽度内） */
 function vLabel(str, r, topFrac, botFrac, col){
@@ -309,6 +311,11 @@ function drawWiperBtn(){
   /* 急刹：进行中红色闪烁，冷却中显示倒计时 */
   var on = game.ebOn, cd = game.eb > 0;
   var col = on ? 'rgba(255,96,86,0.95)' : 'rgba(255,178,84,0.75)';
+  /* 照明灯：开 = 隧道内变亮、视距变远 */
+  drawCabBtn(B.lamp, game.lampOn, 'rgba(120,205,255,0.95)', '灯',
+             game.lampOn ? '开' : '关',
+             game.lampOn ? 'rgba(180,232,255,0.95)' : 'rgba(170,198,220,0.75)');
+
   drawCabBtn(B.ebrake, on || cd, col, '急刹',
              on ? '刹车' : (cd ? Math.ceil(game.eb) + 's' : '就绪'),
              on ? 'rgba(255,185,180,0.95)' : (cd ? 'rgba(255,205,120,0.95)' : 'rgba(170,198,220,0.7)'));
