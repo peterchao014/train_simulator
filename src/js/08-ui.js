@@ -216,15 +216,26 @@ function drawSelect(ts){
   ctx.scale(MENU_SCALE, MENU_SCALE);
   txt('请选择城市', gW * 0.09, gH * 0.335, gH * 0.112, '#eef5ff', 'left', 800);
   var G = selectGeom();
+  var mag = isMag();
   for (var i = 0; i < 3; i++){
     var r = G.cards[i], key = CITY_KEYS[i];
+    var ok = !mag || key === MAG_CITY;      // 磁浮只能选上海
     rr(r.x, r.y, r.w, r.h, r.h * 0.22);
     var g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
-    g.addColorStop(0, 'rgba(34,48,64,0.95)');
-    g.addColorStop(1, 'rgba(17,26,36,0.95)');
+    if (ok){
+      g.addColorStop(0, 'rgba(34,48,64,0.95)');
+      g.addColorStop(1, 'rgba(17,26,36,0.95)');
+    } else {
+      g.addColorStop(0, 'rgba(24,30,38,0.72)');
+      g.addColorStop(1, 'rgba(14,19,25,0.72)');
+    }
     ctx.fillStyle = g; ctx.fill();
-    ctx.strokeStyle = 'rgba(140,180,215,0.34)'; ctx.lineWidth = 1.4; ctx.stroke();
-    txt(key, r.x + r.w * 0.055, r.y + r.h * 0.52, r.h * 0.62, '#e9f4ff', 'left', 800);
+    ctx.strokeStyle = ok ? 'rgba(140,180,215,0.34)' : 'rgba(110,130,150,0.16)';
+    ctx.lineWidth = 1.4; ctx.stroke();
+    txt(key, r.x + r.w * 0.055, r.y + r.h * 0.52, r.h * 0.62,
+        ok ? '#e9f4ff' : 'rgba(150,170,190,0.35)', 'left', 800);
+    if (!ok) txt('磁浮仅上海', r.x + r.w * 0.94, r.y + r.h * 0.56, r.h * 0.30,
+                 'rgba(150,170,190,0.40)', 'right', 600);
   }
   drawButton(G.back, '返回', 'ghost', ts);
   ctx.restore();
@@ -246,8 +257,8 @@ function drawRoute(ts){
   drawCoverStation(ts);
   ctx.save();
   ctx.scale(MENU_SCALE, MENU_SCALE);
-  var c = game.pickCity || '北京';
-  var C = CITIES[c];
+  var c = (isMag() ? MAG_CITY : (game.pickCity || '北京'));
+  var C = (isMag() ? MAG_CITIES[c] : CITIES[c]);
   txt(c + ' · 线路图', gW * 0.09, gH * 0.235, gH * 0.105, '#eef5ff', 'left', 800);
   var G = routeGeom();
   /* 连接线 */

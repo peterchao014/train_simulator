@@ -290,7 +290,7 @@ function audioUpdate(v){
   tractionUpdate(v);
   brakeUpdate(v);
   var t = AC.currentTime;
-  var sp = Math.min(1, Math.max(0, v / VMAX));
+  var sp = Math.min(1, Math.max(0, v / vmaxNow()));
   rollG.gain.setTargetAtTime(0.010 + sp * 0.042, t, 0.25);
   rollF.frequency.setTargetAtTime(210 + sp * 780, t, 0.25);
   mtrG.gain.setTargetAtTime(sp * 0.014, t, 0.25);

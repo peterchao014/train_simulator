@@ -12,10 +12,10 @@ function update(dt){
       var tn = performance.now();
       if (tn - game.msgT > 1200) toast('列车门未关，无法发车', '#ff8a8a');
     } else {
-      a = (n / 100) * 1.85;                   // 牵引：1..100 加速
+      a = (n / 100) * (isMag() ? 3.30 : 1.85);   // 牵引：1..100 加速（磁浮起步更快）
     }
   }
-  else if (n < 0)   a = (n / 30) * 2.35;      // 制动：-1..-30 减速
+  else if (n < 0)   a = (n / 30) * (isMag() ? 3.10 : 2.35);   // 制动：-1..-30 减速
   else              a = 0;                    // 0：匀速惰行
 
   /* 急刹车：-50 m/s²，直到停稳；停稳后进入 15s 冷却 */
@@ -29,7 +29,8 @@ function update(dt){
     game.eb = 15;
     toast('急刹结束 · 冷却 15 秒', '#ff9a9a');
   }
-  if (game.v > VMAX) game.v = VMAX;
+  var VM = vmaxNow();
+  if (game.v > VM) game.v = VM;
   game.dist += game.v * dt;
 
   if (typeof audioUpdate === 'function') audioUpdate(game.v);

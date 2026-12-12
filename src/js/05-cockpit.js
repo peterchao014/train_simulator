@@ -1,6 +1,27 @@
 /* 地铁驾驶模拟器 · 模块：05-cockpit.js */
 'use strict';
 
+/* 磁浮车内白蓝配色：把地铁的深色内饰逐色替换 */
+var MAG_CAB = {
+  '#0a1017': '#eaf1f8',   // 顶棚 / 前后围板
+  '#1a232d': '#e2ebf4',   // 侧壁近端
+  '#0e161d': '#d2e0ee',
+  '#070b10': '#c2d3e4',
+  '#0d151d': '#f1f6fb',   // 侧窗上下框板
+  '#23303c': '#dbe7f2',   // A 柱受光面
+  '#141d26': '#c3d3e3',
+  '#080c11': '#a8bccf',
+  '#232e3a': '#35506a',   // 仪表台（保留偏深蓝，保证 HUD 可读）
+  '#161f29': '#22374d',
+  '#0a1016': '#132234',
+  '#060a0f': '#0b1622'
+};
+
+function cabCol(c){
+  if (game.train !== 'maglev') return c;
+  return MAG_CAB[c] || c;
+}
+
 var CBK_FZ = 1.30;      // 前风挡框所在平面（司机前方 1.3m）
 
 var CBK_HW = 0.90;      // 前挡风玻璃边缘半宽
@@ -23,21 +44,21 @@ function drawCockpit(){
   var Y0 = CBK_Y0, Y1 = CBK_Y1, OX = CBK_OX, OY0 = CBK_OY0, OY1 = CBK_OY1;
 
   // ---- 顶棚 / 底部前围板（横贯全幅）----
-  polyFill([P3(-OX, OY1, FZ), P3(OX, OY1, FZ), P3(OX, Y1, FZ), P3(-OX, Y1, FZ)], '#0a1017', 1);
-  polyFill([P3(-OX, OY0, FZ), P3(OX, OY0, FZ), P3(OX, Y0, FZ), P3(-OX, Y0, FZ)], '#0a1017', 1);
+  polyFill([P3(-OX, OY1, FZ), P3(OX, OY1, FZ), P3(OX, Y1, FZ), P3(-OX, Y1, FZ)], cabCol('#0a1017'), 1);
+  polyFill([P3(-OX, OY0, FZ), P3(OX, OY0, FZ), P3(OX, Y0, FZ), P3(-OX, Y0, FZ)], cabCol('#0a1017'), 1);
 
   var side, sx;
   for (side = 0; side < 2; side++){
     sx = side ? -1 : 1;
     // 侧壁（B 柱及以外），越靠外越暗
     var gS = ctx.createLinearGradient(P3(sx * XB, WY1, FZ)[0], 0, P3(sx * OX, WY1, FZ)[0], 0);
-    gS.addColorStop(0, '#1a232d');
-    gS.addColorStop(0.45, '#0e161d');
-    gS.addColorStop(1, '#070b10');
+    gS.addColorStop(0, cabCol('#1a232d'));
+    gS.addColorStop(0.45, cabCol('#0e161d'));
+    gS.addColorStop(1, cabCol('#070b10'));
     polyFill([P3(sx * XB, OY1, FZ), P3(sx * OX, OY1, FZ), P3(sx * OX, OY0, FZ), P3(sx * XB, OY0, FZ)], gS, 1);
 
     // A 柱与侧窗之间、侧窗上下的框板
-    polyFill([P3(sx * XW, Y1, FZ), P3(sx * XB, Y1, FZ), P3(sx * XB, Y0, FZ), P3(sx * XW, Y0, FZ)], '#0d151d', 1);
+    polyFill([P3(sx * XW, Y1, FZ), P3(sx * XB, Y1, FZ), P3(sx * XB, Y0, FZ), P3(sx * XW, Y0, FZ)], cabCol('#0d151d'), 1);
 
     // 侧窗玻璃（固定视角下看不到车外，做深色玻璃 + 反光）
     var gWg = ctx.createLinearGradient(P3(sx * XA, WY1, FZ)[0], P3(sx * XA, WY0, FZ)[1],
@@ -60,9 +81,9 @@ function drawCockpit(){
     var ab = (sx > 0) ? [P3(XW, Y1, FZ), P3(XA, Y1, FZ), P3(XA + 0.05, Y0, FZ), P3(XW + 0.05, Y0, FZ)]
                       : [P3(-XW, Y1, FZ), P3(-XA, Y1, FZ), P3(-XA - 0.05, Y0, FZ), P3(-XW - 0.05, Y0, FZ)];
     var gA = ctx.createLinearGradient(ab[0][0], 0, ab[1][0], 0);
-    gA.addColorStop(0, '#23303c');
-    gA.addColorStop(0.35, '#141d26');
-    gA.addColorStop(1, '#080c11');
+    gA.addColorStop(0, cabCol('#23303c'));
+    gA.addColorStop(0.35, cabCol('#141d26'));
+    gA.addColorStop(1, cabCol('#080c11'));
     polyFill(ab, gA, 1, 'rgba(170,205,235,0.22)', 1.2);
 
     // A 柱内侧收边（风挡那一边的亮棱）
@@ -76,12 +97,12 @@ function drawCockpit(){
   // ---- 仪表台（水平台面 + 立面）----
   var sillPt = P3(0, Y0, FZ);
   var gD = ctx.createLinearGradient(0, sillPt[1], 0, gH);
-  gD.addColorStop(0, '#232e3a');
-  gD.addColorStop(0.45, '#161f29');
-  gD.addColorStop(1, '#0a1016');
+  gD.addColorStop(0, cabCol('#232e3a'));
+  gD.addColorStop(0.45, cabCol('#161f29'));
+  gD.addColorStop(1, cabCol('#0a1016'));
   polyFill([P3(-OX, Y0, 0.24), P3(OX, Y0, 0.24), P3(OX, Y0, FZ), P3(-OX, Y0, FZ)], gD, 1);
   polyFill([P3(-OX, Y0 - 0.02, 0.24), P3(OX, Y0 - 0.02, 0.24),
-            P3(OX, Y0 - 0.85, 0.24), P3(-OX, Y0 - 0.85, 0.24)], '#060a0f', 1);
+            P3(OX, Y0 - 0.85, 0.24), P3(-OX, Y0 - 0.85, 0.24)], cabCol('#060a0f'), 1);
 
   // ---- 前挡风玻璃的斜向反光 ----
   var q = [P3(-XW, Y1, FZ), P3(XW, Y1, FZ), P3(XW, Y0, FZ), P3(-XW, Y0, FZ)];
@@ -406,7 +427,8 @@ function drawLever(){
 function drawGauge(){
   var cx0 = gW * 0.122, cy0 = gH * 0.905, r = gH * 0.124;
   var a0 = Math.PI * 0.76, a1 = Math.PI * 2.24;
-  var kmh = clamp(game.v * 3.6, 0, 150);
+  var KG = vmaxKmh(), LK = limitKmh();
+  var kmh = clamp(game.v * 3.6, 0, KG);
 
   ctx.beginPath();
   ctx.arc(cx0, cy0, r + gH * 0.014, a0 - 0.06, a1 + 0.06);
@@ -426,7 +448,7 @@ function drawGauge(){
   grd.addColorStop(0.55, '#6ad4ff');
   grd.addColorStop(1, '#ffb347');
   ctx.beginPath();
-  ctx.arc(cx0, cy0, r, a0, a0 + (a1 - a0) * kmh / 150);
+  ctx.arc(cx0, cy0, r, a0, a0 + (a1 - a0) * kmh / KG);
   ctx.strokeStyle = grd;
   ctx.stroke();
   ctx.lineCap = 'butt';
@@ -437,20 +459,20 @@ function drawGauge(){
     ctx.beginPath();
     ctx.moveTo(cx0 + Math.cos(a) * r1, cy0 + Math.sin(a) * r1);
     ctx.lineTo(cx0 + Math.cos(a) * r2, cy0 + Math.sin(a) * r2);
-    ctx.strokeStyle = i >= 10 ? 'rgba(255,140,110,0.55)' : 'rgba(150,180,205,0.35)';
+    ctx.strokeStyle = (i / 12 * KG >= LK) ? 'rgba(255,140,110,0.55)' : 'rgba(150,180,205,0.35)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
 
-  // 120 km/h 限速标记
-  var aLim = a0 + (a1 - a0) * 120 / 150;
+  // 限速标记（地铁 120 / 磁浮 420）
+  var aLim = a0 + (a1 - a0) * LK / KG;
   ctx.beginPath();
   ctx.arc(cx0, cy0, r, aLim - 0.045, aLim + 0.045);
   ctx.strokeStyle = 'rgba(255,86,86,0.95)';
   ctx.lineWidth = gH * 0.010;
   ctx.stroke();
 
-  var an = a0 + (a1 - a0) * kmh / 150;
+  var an = a0 + (a1 - a0) * kmh / KG;
   ctx.beginPath();
   ctx.moveTo(cx0 - Math.cos(an) * r * 0.12, cy0 - Math.sin(an) * r * 0.12);
   ctx.lineTo(cx0 + Math.cos(an) * r * 0.86, cy0 + Math.sin(an) * r * 0.86);
@@ -574,10 +596,10 @@ function drawHUD(now){
       remain < 200 ? '#ffcd66' : '#9fe8ff', 'right', 700);
 
   // 限速提示
-  txt('限速 120 km/h', gW - gH * 0.055, gH * 0.075, gH * 0.024, 'rgba(160,190,215,0.45)', 'right', 500);
+  txt('限速 ' + limitKmh() + ' km/h', gW - gH * 0.055, gH * 0.075, gH * 0.024, 'rgba(160,190,215,0.45)', 'right', 500);
 
   // 超速警告
-  if (game.v * 3.6 > 120 && Math.floor(now / 320) % 2 === 0){
+  if (game.v * 3.6 > limitKmh() && Math.floor(now / 320) % 2 === 0){
     txt('超 速', gW * 0.5, gH * 0.245, gH * 0.050, 'rgba(255,90,90,0.92)', 'center', 800);
   }
 

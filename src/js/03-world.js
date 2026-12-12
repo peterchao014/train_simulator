@@ -51,7 +51,7 @@ function drawBands(){
   ctx.fillStyle = rg;
   ctx.fill();
 
-  var tun = 1 - clamp(envAt(game.dist + 2), 0, 1);
+  var tun = isMag() ? 0 : (1 - clamp(envAt(game.dist + 2), 0, 1));
   if (tun > 0.02){
     /* 拱顶背光：越往上越暗，塑造圆弧的转折 */
     var vg = ctx.createLinearGradient(0, cyS - gH * 0.48, 0, cyS + gH * 0.14);
@@ -111,9 +111,16 @@ function drawFloor(){
   }
   ctx.closePath();
   var g = ctx.createLinearGradient(0, gH, 0, cyS - gH * 0.05);
-  g.addColorStop(0, '#3a414b');
-  g.addColorStop(0.55, '#1d232b');
-  g.addColorStop(1, '#0b0e13');
+  if (isMag()){
+    /* 磁浮高架：轨道床是浅色混凝土，不再有深色道砟 */
+    g.addColorStop(0, '#e8ecf1');
+    g.addColorStop(0.55, '#dde3ea');
+    g.addColorStop(1, '#cfd7e0');
+  } else {
+    g.addColorStop(0, '#3a414b');
+    g.addColorStop(0.55, '#1d232b');
+    g.addColorStop(1, '#0b0e13');
+  }
   ctx.fillStyle = g;
   ctx.fill();
 
@@ -185,6 +192,7 @@ function drawWalkway(){
 }
 
 function drawTies(){
+  if (isMag()) return;              // 磁浮没有枕木
   var TS = 0.72, baseK = Math.floor(game.dist / TS), k, z, zs = [];
   for (k = 0; k < 90; k++){
     z = (baseK + k) * TS - game.dist;
@@ -212,7 +220,75 @@ function drawTies(){
 
 /* 钢轨：带轨头厚度、轨腰立面、轨底基座，两侧对称 */
 
+/* 磁浮导轨：两条下凹的黑色槽（没有钢轨、没有枕木） */
+function drawMagGrooves(){
+  var ZS = [1.05, 1.18, 1.35, 1.6, 1.95, 2.4, 3.0, 3.8, 4.9, 6.2, 8.0, 10.5, 14, 19, 26, 36, 50, 70, 92];
+  var HW = 0.135;          // 槽半宽（槽宽 27cm）
+  var GY = -0.030;         // 槽底低于桥面
+  var RIM = 0.020;         // 槽口倒角高度
+  var side, k, cxs, grad, ptsA, ptsB;
+
+  function band(pL, pR, cNear, cFar){
+    var i, a, b;
+    ctx.beginPath();
+    a = pL[0]; ctx.moveTo(a[0], a[1]);
+    for (i = 1; i < pL.length; i++){ b = pL[i]; ctx.lineTo(b[0], b[1]); }
+    for (i = pR.length - 1; i >= 0; i--){ b = pR[i]; ctx.lineTo(b[0], b[1]); }
+    ctx.closePath();
+    var an = pL[0], af = pL[pL.length - 1];
+    grad = ctx.createLinearGradient(an[0], an[1], af[0], af[1]);
+    grad.addColorStop(0, cNear);
+    grad.addColorStop(1, cFar);
+    ctx.fillStyle = grad; ctx.fill();
+  }
+
+  for (side = -1; side <= 1; side += 2){
+    cxs = 0.7175 * side;
+    var xo = cxs + HW * side;     // 外侧槽壁
+    var xi = cxs - HW * side;     // 内侧槽壁
+
+    /* 槽内底面：纯黑，近处略能看出一点反光 */
+    ptsA = []; ptsB = [];
+    for (k = 0; k < ZS.length; k++){
+      ptsA.push(P(cxs - HW, GY, ZS[k]));
+      ptsB.push(P(cxs + HW, GY, ZS[k]));
+    }
+    band(ptsA, ptsB, 'rgb(14,16,20)', 'rgb(4,5,7)');
+
+    /* 外侧槽壁：朝向车体，稍亮，做出深度 */
+    ptsA = []; ptsB = [];
+    for (k = 0; k < ZS.length; k++){
+      ptsA.push(P(xi, 0.0, ZS[k]));
+      ptsB.push(P(xi, GY, ZS[k]));
+    }
+    band(ptsA, ptsB, 'rgb(58,64,72)', 'rgb(16,19,24)');
+
+    /* 内侧槽壁：更暗 */
+    ptsA = []; ptsB = [];
+    for (k = 0; k < ZS.length; k++){
+      ptsA.push(P(xo, 0.0, ZS[k]));
+      ptsB.push(P(xo, GY, ZS[k]));
+    }
+    band(ptsA, ptsB, 'rgb(34,38,44)', 'rgb(9,11,14)');
+
+    /* 槽口两条细亮的边，强调“凹进去” */
+    ptsA = []; ptsB = [];
+    for (k = 0; k < ZS.length; k++){
+      ptsA.push(P(cxs - HW, RIM, ZS[k]));
+      ptsB.push(P(cxs - HW, 0.0, ZS[k]));
+    }
+    band(ptsA, ptsB, 'rgba(236,242,250,0.85)', 'rgba(150,162,176,0.10)');
+    ptsA = []; ptsB = [];
+    for (k = 0; k < ZS.length; k++){
+      ptsA.push(P(cxs + HW, RIM, ZS[k]));
+      ptsB.push(P(cxs + HW, 0.0, ZS[k]));
+    }
+    band(ptsA, ptsB, 'rgba(210,220,232,0.7)', 'rgba(130,142,156,0.08)');
+  }
+}
+
 function drawRails(){
+  if (isMag()) return drawMagGrooves();
   /* 整条连续绘制（一段一条带），亮度用近→远的线性渐变，避免一节一节的阶梯感 */
   var ZS = [1.05, 1.18, 1.35, 1.6, 1.95, 2.4, 3.0, 3.8, 4.9, 6.2, 8.0, 10.5, 14, 19, 26, 36, 50, 70, 92];
   var HW = 0.058;      // 轨头半宽（轨头宽约 11.6cm）
@@ -348,8 +424,8 @@ function drawStation(){
   var f = fog(z);
   var nearA = clamp((z - 2.0) / 5, 0, 1);          // 贴近时淡出，避免大色块
 
-  /* 地面上：站台末端平面补一道与屏蔽门同高的黑框玻璃栅栏，封住端头 */
-  if (OVST){
+  /* 地面上：站台末端平面补一道与屏蔽门同高的黑框玻璃栅栏，封住端头（磁浮无栅栏） */
+  if (OVST && !isMag()){
     var ez = stE - game.dist;                      // 站台真正的末端平面
     if (ez > 1.2 && ez < 245){
       var ea = (1 - fog(ez) * 0.85) * clamp((ez - 1.2) / 4, 0, 1);
@@ -634,7 +710,7 @@ function drawPlatform(){
   }
 
   /* 露天站临轨道一侧也用黑框玻璃封起来（在屏蔽门内侧，保证四周不镂空） */
-  if (OVST){
+  if (OVST && !isMag()){
     var LW1 = 0.952, LW2 = GWTOP, LWX = 2.772, LWB = 0.075, LWC = [12, 14, 18];
     var lzA = Math.max(zA, 0.9), lzB = Math.min(zB, 70);
     if (lzB > lzA + 0.1){
@@ -654,7 +730,7 @@ function drawPlatform(){
   }
 
   /* 露天站侧墙：按屏蔽门节距分节，每节都是黑框透明玻璃门（同一高度 1.70m） */
-  if (OVST){
+  if (OVST && !isMag()){
     var GW1 = 0.952, GW2 = GWTOP, GWB = 0.075, GWC = [12, 14, 18];
     var wpA = Math.max(zA, 0.9), wpB = Math.min(zB, 70);
     var PWg = 2.6;
@@ -675,6 +751,25 @@ function drawPlatform(){
       quadZ(5.594, GW1, 5.594, GW2, gza, gza + 0.06, GWC, 1);
       quadZ(5.594, GW1, 5.594, GW2, gzb - 0.06, gzb, GWC, 1);
       quadZ(5.594, GW1, 5.594, GW2, gmid - 0.045, gmid + 0.045, GWC, 1);
+    }
+  }
+
+  /* 磁浮露天站：没有屏蔽门，但站台上方有一整片顶盖 */
+  if (OVST && isMag()){
+    var cA = Math.max(zA, 0.9), cB = Math.min(zB, 78);
+    if (cB > cA + 0.1){
+      var cf = fog((cA + cB) * 0.5), ca = 1 - cf * 0.92;
+      quadZ(2.74, 3.06, 5.70, 3.06, cA, cB, [228, 234, 240], ca);          // 顶棚底面
+      quad4p(P(2.74, 2.97, cA), P(2.74, 3.06, cA), P(2.74, 3.06, cB), P(2.74, 2.97, cB), 'rgb(196,206,216)', ca);
+      quad4p(P(5.70, 2.97, cA), P(5.70, 3.06, cA), P(5.70, 3.06, cB), P(5.70, 2.97, cB), 'rgb(196,206,216)', ca);
+      var CS = 12.0;
+      var cz0 = Math.floor((game.dist + cA) / CS) * CS;
+      for (var cz = cz0; cz <= game.dist + cB; cz += CS){
+        var zc = cz - game.dist;
+        if (zc < cA || zc > cB) continue;
+        quad4p(P(5.56, 0.952, zc - 0.09), P(5.56, 3.06, zc - 0.09),
+               P(5.56, 3.06, zc + 0.09), P(5.56, 0.952, zc + 0.09), 'rgb(214,222,230)', 1);
+      }
     }
   }
 
@@ -780,6 +875,7 @@ function drawPlatform(){
 /* 站台屏蔽门：沿站台边缘一排钢框玻璃门，与车门同步滑开 */
 
 function drawScreenDoors(){
+  if (isMag()) return;              // 磁浮站台不设屏蔽门
   var PW = 2.6, GY1 = 0.99, PX = 2.79;
   var GY2 = OVST ? 1.70 : 2.40, RY1 = GY2, RY2 = GY2 + 0.14;
   var TOPW = OVST ? 1.84 : 3.42;

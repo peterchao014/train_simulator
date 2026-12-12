@@ -53,7 +53,15 @@ function saveSoundPref(){
   } catch (e) {}
 }
 
-var VMAX = 41.7;     // ≈150 km/h（限速 120，可超速到 150）
+var VMAX = 41.7;     // 地铁 ≈150 km/h（限速 120，可超速到 150）
+var MAG_VMAX = 125.0;    // 磁浮 450 km/h（限速 420）
+var MAG_LIMIT = 116.7;   // 磁浮限速 420 km/h
+
+function isMag(){ return game.train === 'maglev'; }
+function vmaxNow(){ return isMag() ? MAG_VMAX : VMAX; }
+function limitNow(){ return isMag() ? MAG_LIMIT : 120 / 3.6; }
+function limitKmh(){ return isMag() ? 420 : 120; }
+function vmaxKmh(){ return isMag() ? 450 : 150; }
 
 var STOP_BACK = 5;   // 停车标比站台末端（端墙）靠后 5m
 
@@ -69,14 +77,28 @@ var CITIES = {
 
 var CITY_KEYS = ['北京', '上海', '重庆'];
 
+/* 磁浮模式只有上海，两个站名循环（龙阳路 / 浦东国际机场），全线高架 */
+var MAG_CITY = '上海';
+var MAG_CITIES = {
+  '上海': { env: [1,1,1,1,1,1],
+            names: ['龙阳路','浦东国际机场','龙阳路','浦东国际机场','龙阳路','浦东国际机场'],
+            desc: '磁浮示范线 · 全线高架 · 站间 30 km' }
+};
+
 var STATION0 = 1000, STATION_GAP = 1200;
 
-function stationPos(i){ return STATION0 + i * STATION_GAP; }
+/* 上海磁浮示范线：龙阳路 — 浦东国际机场，实际里程约 30 km */
+var MAG_GAP = 30000;
+
+function gapNow(){ return isMag() ? MAG_GAP : STATION_GAP; }
+
+function stationPos(i){ return STATION0 + i * gapNow(); }
 
 function nextStationAfter(d){
-  var k = Math.floor((d - STATION0) / STATION_GAP) + 1;
+  var G = gapNow();
+  var k = Math.floor((d - STATION0) / G) + 1;
   if (k > 100) k = 100;
-  return STATION0 + k * STATION_GAP;
+  return STATION0 + k * G;
 }
 
 /* ============================================================
@@ -118,7 +140,7 @@ function envAt(d){
     if (r.k >= 0.999) return 1;
     return clamp((r.k - 0.92) / 0.08, 0, 1);
   }
-  var i = Math.floor((d - STATION0) / STATION_GAP);
+  var i = Math.floor((d - STATION0) / gapNow());
   if (i < 0) i = 0;
   if (i > 5) i = 5;
   return game.env[i];
@@ -129,7 +151,8 @@ function envAt(d){
 var RAIN = { drops: [], on: false, wipe: 0, clear: 0, phase: 0 };
 
 function startCity(c){
-  var C = CITIES[c];
+  if (isMag()) c = MAG_CITY;
+  var C = isMag() ? MAG_CITIES[c] : CITIES[c];
   game.city = c;
   game.env = C.env.slice();
   game.rain = (C.env.indexOf(1) >= 0) ? (Math.random() < 0.5) : false;

@@ -81,11 +81,13 @@ function drawOutdoor(over){
   }
   ctx.globalAlpha = 1;
 
-  /* 高架桥护栏：墙身连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走 */
-  quad4p(P(-5.15, 0, 2), P(-5.15, 1.20, 2), P(-5.15, 1.20, 96), P(-5.15, 0, 96), 'rgba(210,217,224,0.97)', 1);
-  quad4p(P(-5.15, 1.20, 2), P(-5.15, 1.34, 2), P(-5.15, 1.34, 96), P(-5.15, 1.20, 96), 'rgba(176,186,196,0.97)', 1);
-  quad4p(P(5.0, 0, 2), P(5.0, 1.20, 2), P(5.0, 1.20, 96), P(5.0, 0, 96), 'rgba(203,210,218,0.97)', 1);
-  quad4p(P(5.0, 1.20, 2), P(5.0, 1.34, 2), P(5.0, 1.34, 96), P(5.0, 1.20, 96), 'rgba(168,178,188,0.97)', 1);
+  /* 高架桥护栏：墙身连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走
+     磁浮段没有栅栏，只剩一道很低的女儿墙 */
+  var FEN = isMag() ? 0.18 : 1.20, FTOP = isMag() ? 0.26 : 1.34;
+  quad4p(P(-5.15, 0, 2), P(-5.15, FEN, 2), P(-5.15, FEN, 96), P(-5.15, 0, 96), 'rgba(210,217,224,0.97)', 1);
+  quad4p(P(-5.15, FEN, 2), P(-5.15, FTOP, 2), P(-5.15, FTOP, 96), P(-5.15, FEN, 96), 'rgba(176,186,196,0.97)', 1);
+  quad4p(P(5.0, 0, 2), P(5.0, FEN, 2), P(5.0, FEN, 96), P(5.0, 0, 96), 'rgba(203,210,218,0.97)', 1);
+  quad4p(P(5.0, FEN, 2), P(5.0, FTOP, 2), P(5.0, FTOP, 96), P(5.0, FEN, 96), 'rgba(168,178,188,0.97)', 1);
   var SEGP = 6.0;
   var wp0 = Math.floor((game.dist + 2.0) / SEGP) * SEGP;
   ctx.strokeStyle = 'rgba(126,138,150,0.55)';
@@ -94,6 +96,7 @@ function drawOutdoor(over){
     var zj = Math.max(wz - game.dist, 2.0);
     if (zj > 90) break;
     var lwj = Math.max(1, 0.05 * FOCAL / zj);
+    if (isMag()) continue;
     var jt = P(-5.15, 0.02, zj), jb = P(-5.15, 1.34, zj);
     ctx.lineWidth = lwj;
     ctx.beginPath(); ctx.moveTo(jt[0], jt[1]); ctx.lineTo(jb[0], jb[1]); ctx.stroke();

@@ -108,6 +108,7 @@ window.addEventListener('pointerdown', function(e){
     var SG = selectGeom();
     var sp = [p[0] / MENU_SCALE, p[1] / MENU_SCALE];
     for (var si = 0; si < 3; si++){
+      if (isMag() && CITY_KEYS[si] !== MAG_CITY) continue;
       if (inRect(SG.cards[si], sp, 0)){
         game.pickCity = CITY_KEYS[si];
         game.screen = 'route'; lastT = 0; e.preventDefault(); return;
