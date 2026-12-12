@@ -20,7 +20,8 @@ function frame(ts){
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (game.screen !== 'play'){
-    if (game.screen === 'about') drawAbout(ts);
+    if (game.screen === 'settings') drawSettings(ts);
+    else if (game.screen === 'about') drawAbout(ts);
     else if (game.screen === 'select') drawSelect(ts);
     else if (game.screen === 'route') drawRoute(ts);
     else drawMenu(ts);
@@ -87,6 +88,7 @@ window.addEventListener('pointerdown', function(e){
     var M = menuGeom();
     var mp = [p[0] / MENU_SCALE, p[1] / MENU_SCALE];
     if (inRect(M.start, mp, 0)){ game.screen = 'select'; lastT = 0; }
+    else if (inRect(M.settings, mp, 0)){ game.screen = 'settings'; lastT = 0; }
     else if (inRect(M.about, mp, 0)){ game.aboutScroll = 0; game.screen = 'about'; }
     e.preventDefault(); return;
   }
@@ -107,6 +109,17 @@ window.addEventListener('pointerdown', function(e){
     var rp = [p[0] / MENU_SCALE, p[1] / MENU_SCALE];
     if (inRect(RG.go, rp, 0)){ startCity(game.pickCity || '北京'); e.preventDefault(); return; }
     if (inRect(RG.back, rp, 0)){ game.screen = 'select'; e.preventDefault(); return; }
+    e.preventDefault(); return;
+  }
+  if (game.screen === 'settings'){
+    var ST = settingsGeom();
+    var tp = [p[0] / MENU_SCALE, p[1] / MENU_SCALE];
+    if (inRect(ST.sound, tp, gH * 0.012)){
+      game.soundOn = !game.soundOn;
+      saveSoundPref();
+    } else if (inRect(ST.back, tp, 0)){
+      game.screen = 'menu'; lastT = 0;
+    }
     e.preventDefault(); return;
   }
   if (game.screen === 'about'){
@@ -220,5 +233,6 @@ document.addEventListener('visibilitychange', function(){ lastT = 0; });
   });
 })();
 
+loadSoundPref();
 layout();
 requestAnimationFrame(frame);

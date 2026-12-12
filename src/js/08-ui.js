@@ -2,12 +2,13 @@
 'use strict';
 
 function menuGeom(){
-  var w = Math.min(gW * 0.40, gH * 2.3), h = gH * 0.115, gap = gH * 0.045;
-  var x = gW * 0.09, y0 = gH * 0.435;
+  var w = Math.min(gW * 0.40, gH * 2.3), h = gH * 0.105, gap = gH * 0.034;
+  var x = gW * 0.09, y0 = gH * 0.405;
   return {
-    start: { x: x, y: y0, w: w, h: h },
-    quit:  { x: x, y: y0 + h + gap, w: w, h: h },
-    about: { x: x, y: y0 + (h + gap) * 2, w: w, h: h }
+    start:    { x: x, y: y0, w: w, h: h },
+    quit:     { x: x, y: y0 + (h + gap), w: w, h: h },
+    settings: { x: x, y: y0 + (h + gap) * 2, w: w, h: h },
+    about:    { x: x, y: y0 + (h + gap) * 3, w: w, h: h }
   };
 }
 
@@ -70,14 +71,72 @@ function drawMenu(ts){
   drawCoverStation(ts);
   ctx.save();
   ctx.scale(MENU_SCALE, MENU_SCALE);
-  txt('地铁驾驶模拟器', gW * 0.09, gH * 0.315, gH * 0.145, '#eef5ff', 'left', 800);
+  txt('地铁驾驶模拟器', gW * 0.09, gH * 0.255, gH * 0.145, '#eef5ff', 'left', 800);
 
   var M = menuGeom();
   drawButton(M.start, '开始游戏', 'primary', ts);
   drawButton(M.quit, '退出游戏', 'ghost', ts);
+  drawButton(M.settings, '设置', 'ghost', ts);
   drawButton(M.about, '关于', 'ghost', ts);
 
   txt(VSTR, gW * 0.09, gH * 0.958, gH * 0.032, 'rgba(150,180,210,0.45)', 'left', 500);
+  ctx.restore();
+}
+
+/* 设置页：目前只做“声音”一项，其余行先留空 */
+
+function settingsGeom(){
+  var w = Math.min(gW * 0.50, gH * 2.9), rowH = gH * 0.105;
+  var x = gW * 0.09, y = gH * 0.375;
+  var rows = [];
+  for (var i = 0; i < 4; i++) rows.push({ x: x, y: y + i * rowH, w: w, h: rowH });
+  var tgW = Math.min(w * 0.30, gH * 0.42), tgH = rowH * 0.56;
+  return {
+    panel: { x: x - gH * 0.045, y: y - gH * 0.155, w: w + gH * 0.09, h: rowH * 4 + gH * 0.205 },
+    rows: rows,
+    sound: { x: rows[0].x + w - tgW - gH * 0.02, y: rows[0].y + (rowH - tgH) / 2, w: tgW, h: tgH },
+    back: aboutBackGeom()
+  };
+}
+
+function drawSettings(ts){
+  drawMenuBg();
+  drawCoverStation(ts);
+  ctx.save();
+  ctx.scale(MENU_SCALE, MENU_SCALE);
+  var G = settingsGeom(), P = G.panel;
+
+  rr(P.x, P.y, P.w, P.h, gH * 0.035);
+  ctx.fillStyle = 'rgba(9,14,20,0.90)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(140,180,215,0.28)'; ctx.lineWidth = 1.4; ctx.stroke();
+
+  txt('设置', P.x + gH * 0.045, P.y + gH * 0.105, gH * 0.062, '#eef5ff', 'left', 800);
+
+  for (var i = 0; i < G.rows.length; i++){
+    var r = G.rows[i];
+    /* 行分隔线，把预留区先画出来 */
+    if (i > 0){
+      ctx.beginPath();
+      ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + r.w, r.y);
+      ctx.strokeStyle = 'rgba(140,180,215,0.10)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+
+  /* 声音 */
+  var r0 = G.rows[0];
+  txt('声音', r0.x + gH * 0.028, r0.y + r0.h * 0.60, gH * 0.050, '#dbe9f7', 'left', 600);
+
+  var T = G.sound, on = !!game.soundOn;
+  rr(T.x, T.y, T.w, T.h, T.h / 2);
+  var g = ctx.createLinearGradient(0, T.y, 0, T.y + T.h);
+  if (on){ g.addColorStop(0, 'rgba(47,196,152,0.95)'); g.addColorStop(1, 'rgba(22,128,106,0.95)'); }
+  else { g.addColorStop(0, 'rgba(60,72,86,0.95)'); g.addColorStop(1, 'rgba(34,42,52,0.95)'); }
+  ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = on ? 'rgba(150,255,224,0.55)' : 'rgba(140,180,215,0.30)';
+  ctx.lineWidth = 1.4; ctx.stroke();
+  txt(on ? '开' : '关', T.x + T.w / 2, T.y + T.h / 2, T.h * 0.60, on ? '#f2fffb' : '#c8d6e4', 'center', 800);
+
+  drawButton(G.back, '返回', 'ghost', ts);
   ctx.restore();
 }
 

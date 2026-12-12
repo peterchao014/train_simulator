@@ -26,8 +26,21 @@ var game = {
   paused: false,      // 暂停面板
   ebOn: false,        // 急刹进行中
   eb: 0,              // 急刹冷却剩余秒数
-  aboutScroll: 0      // “关于”页的滚动量（px）
+  aboutScroll: 0,     // “关于”页的滚动量（px）
+  soundOn: true       // 设置项：声音开关
 };
+
+/* 声音开关的持久化（file:// 下 localStorage 可能不可用，全部包起来） */
+function loadSoundPref(){
+  try {
+    var v = window.localStorage.getItem('metro_sound');
+    if (v === '0') game.soundOn = false;
+    else if (v === '1') game.soundOn = true;
+  } catch (e) {}
+}
+function saveSoundPref(){
+  try { window.localStorage.setItem('metro_sound', game.soundOn ? '1' : '0'); } catch (e) {}
+}
 
 var VMAX = 41.7;     // ≈150 km/h（限速 120，可超速到 150）
 
