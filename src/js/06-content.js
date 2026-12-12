@@ -1,7 +1,7 @@
 /* 地铁驾驶模拟器 · 模块：06-content.js */
 'use strict';
 
-var VER = [3, 7, 0];
+var VER = [3, 7, 1];
 
 var VSTR = 'v' + VER[0] + '.' + VER[1] + '.' + VER[2];
 

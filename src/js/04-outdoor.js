@@ -16,15 +16,8 @@ function drawOutdoor(over){
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, gW, gH);
 
-  /* 远处城市天际线 */
+  /* 远景只剩一层薄雾，楼房改为线路两侧的三维建筑 */
   var hy = cyS + gH * 0.015;
-  ctx.fillStyle = rainy ? 'rgba(124,139,151,0.50)' : 'rgba(160,186,205,0.50)';
-  for (var i = -1; i < 16; i++){
-    var bx = i * gW * 0.075 + ((i * i) % 5) * 8;
-    var bw = gW * 0.045 + ((i * 3) % 4) * gW * 0.011;
-    var bh = gH * (0.03 + ((i * 7) % 10) / 70);
-    ctx.fillRect(bx, hy - bh, bw, bh + gH * 0.02);
-  }
   /* 近地面雾 */
   var hz = ctx.createLinearGradient(0, hy, 0, gH);
   hz.addColorStop(0, rainy ? 'rgba(150,164,175,0.55)' : 'rgba(178,200,216,0.50)');
@@ -81,6 +74,9 @@ function drawOutdoor(over){
   }
   ctx.globalAlpha = 1;
 
+  /* 线路两侧的三维建筑：世界里程锚定，随车滚动 */
+  drawCityBuildings(rainy);
+
   /* 高架桥护栏：墙身连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走
      磁浮段没有栅栏，只剩一道很低的女儿墙 */
   var FEN = isMag() ? 0.18 : 1.20, FTOP = isMag() ? 0.26 : 1.34;
@@ -122,3 +118,128 @@ function drawOutdoor(over){
    ============================================================ */
 
 /* 驾驶舱：整圈窗框与仪表台都是真实三维盒体，与隧道同一套透视，固定正前方视角 */
+
+
+/* ============================================================
+   线路两侧的三维楼房（替代原来的平面天际线）
+   ============================================================ */
+
+function hash2(a, b){
+  var v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+function shadeCol(c1, c2, t){
+  return 'rgb(' + Math.round(c1[0] + (c2[0]-c1[0])*t) + ',' +
+                  Math.round(c1[1] + (c2[1]-c1[1])*t) + ',' +
+                  Math.round(c1[2] + (c2[2]-c1[2])*t) + ')';
+}
+
+function polyFill(pts, col, al, stroke){
+  if (!isFinite(pts[0][0]) || !isFinite(pts[2][0])) return;
+  ctx.globalAlpha = al;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = col;
+  ctx.fill();
+  if (stroke){ ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+  ctx.globalAlpha = 1;
+}
+
+function drawCityBuildings(rainy){
+  var STEP = 15;                       // 每 15m 一组
+  var ZMAX = 210;
+  var mag = isMag();
+  var BASE = mag ? -21 : -19;          // 桥下城市地面
+  var hazeD = rainy ? [150, 160, 172] : [178, 198, 214];
+  var baseZ = Math.floor(game.dist / STEP) * STEP;
+  var list = [], k, s;
+
+  /* —— 桥下城市地面（先铺地，楼才站得住）—— */
+  var bands = [[3, 22], [22, 60], [60, 130], [130, 250]];
+  for (var bi = 0; bi < bands.length; bi++){
+    var fa = fog((bands[bi][0] + bands[bi][1]) * 0.5);
+    var gc = shadeCol(rainy ? [104, 112, 122] : [136, 147, 159], hazeD, fa * 0.85);
+    for (s = -1; s <= 1; s += 2){
+      polyFill([P(s * 6.6, BASE, bands[bi][0]), P(s * 150, BASE, bands[bi][0]),
+                P(s * 150, BASE, bands[bi][1]), P(s * 6.6, BASE, bands[bi][1])], gc, 1);
+    }
+  }
+
+  for (k = 0; k < 16; k++){
+    var wz = baseZ + k * STEP;
+    var zN = wz - game.dist;
+    if (zN > ZMAX || zN + STEP < 3) continue;
+    for (s = -1; s <= 1; s += 2){
+      var r1 = hash2(wz, s * 1.7), r2 = hash2(wz * 1.31, s * 2.3), r3 = hash2(wz * 0.77, s * 5.1);
+      if (mag && r1 < 0.28) continue;                 // 磁浮沿线更空旷
+      var off = mag ? 21 + r1 * 26 : 10.5 + r1 * 17;  // 距线路中心
+      var w = (mag ? 7 : 5) + r2 * 9;                 // 沿 x 的宽度
+      var d = 6 + r3 * 11;                            // 沿 z 的进深
+      var h = (mag ? 18 : 24) + r1 * (mag ? 26 : 40);
+      list.push({ s: s, x0: s > 0 ? off : -(off + w), x1: s > 0 ? off + w : -off,
+                  z: zN, d: d, h: h });
+    }
+  }
+
+  /* 远→近排序，保证近处楼房盖住远处 */
+  list.sort(function(a, b){ return (b.z + b.d) - (a.z + a.d); });
+
+  for (k = 0; k < list.length; k++){
+    var B = list[k];
+    var zF = B.z + B.d, zN2 = B.z;
+    if (zF < 2.4) continue;
+    var f = fog(Math.max(2.6, zN2 + B.d * 0.5)) * 0.72;
+    var fade = 1 - f * 0.62;
+    if (fade <= 0.05) continue;
+
+    var y0 = BASE, y1 = BASE + B.h;
+    var al = clamp((zN2 - 0.8) / 2.2, 0, 1);   /* 建筑不透明，远处只靠雾色变淡 */
+    if (al <= 0.02) continue;
+
+    var faceNear = shadeCol(rainy ? [112, 122, 134] : [186, 196, 207], hazeD, f);
+    var faceSide = shadeCol(rainy ? [86, 95, 107] : [150, 162, 174], hazeD, f);
+    var faceTop  = shadeCol(rainy ? [132, 142, 154] : [214, 221, 229], hazeD, f);
+    var edge = 'rgba(74,86,100,' + (0.30 * (1 - f * 0.6)).toFixed(3) + ')';
+
+    /* 靠线路一侧的立面 */
+    var xIn = B.s > 0 ? B.x0 : B.x1;
+    polyFill([P(xIn, y0, zN2), P(xIn, y1, zN2), P(xIn, y1, zF), P(xIn, y0, zF)],
+             faceSide, al);
+    /* 朝向司机的一面 */
+    polyFill([P(B.x0, y0, zN2), P(B.x1, y0, zN2), P(B.x1, y1, zN2), P(B.x0, y1, zN2)],
+             faceNear, al, edge);
+    /* 屋顶 */
+    polyFill([P(B.x0, y1, zN2), P(B.x1, y1, zN2), P(B.x1, y1, zF), P(B.x0, y1, zF)],
+             faceTop, al);
+
+    /* 窗格：只在近处画，整栋楼合成一条路径一次填充 */
+    if (zN2 < 105 && al > 0.12){
+      var cols = clamp(Math.round((B.x1 - B.x0) / 3.2), 2, 5) | 0;
+      var rows = clamp(Math.round(B.h / 3.6), 3, 12) | 0;
+      ctx.globalAlpha = (1 - f * 0.55) * (rainy ? 0.58 : 0.44);
+      ctx.fillStyle = rainy ? 'rgb(58,68,80)' : 'rgb(112,132,152)';
+      ctx.beginPath();
+      var drawn = 0;
+      for (var cc = 0; cc < cols; cc++){
+        for (var rr = 0; rr < rows; rr++){
+          var wx0 = B.x0 + (B.x1 - B.x0) * (cc + 0.22) / cols;
+          var wx1 = B.x0 + (B.x1 - B.x0) * (cc + 0.78) / cols;
+          var wy0 = y0 + B.h * (rr + 0.28) / rows;
+          var wy1 = y0 + B.h * (rr + 0.74) / rows;
+          var q1 = P(wx0, wy0, zN2), q2 = P(wx1, wy0, zN2),
+              q3 = P(wx1, wy1, zN2), q4 = P(wx0, wy1, zN2);
+          if (Math.abs(q2[0] - q1[0]) < 1.6 || Math.abs(q4[1] - q1[1]) < 1.4) continue;
+          ctx.moveTo(q1[0], q1[1]); ctx.lineTo(q2[0], q2[1]);
+          ctx.lineTo(q3[0], q3[1]); ctx.lineTo(q4[0], q4[1]);
+          ctx.closePath();
+          drawn++;
+        }
+      }
+      if (drawn) ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+}
