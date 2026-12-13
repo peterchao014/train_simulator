@@ -106,7 +106,7 @@ function drawBands(){
 }
 
 function drawFloor(){
-  var zl = [1.12, 1.4, 1.8, 2.4, 3.2, 4.3, 5.8, 7.8, 10.5, 14, 19, 26, 36, 50, 68, 84, 115, 155, 210, 300, 420, 520];
+  var zl = [1.12, 1.4, 1.8, 2.4, 3.2, 4.3, 5.8, 7.8, 10.5, 14, 19, 26, 36, 50, 68, 84, 115, 155, 210, 250];
   var i, p, leftTop = null;
   ctx.beginPath();
   for (i = 0; i < zl.length; i++){
@@ -232,7 +232,7 @@ function drawTies(){
 
 /* 磁浮导轨：两条下凹的黑色槽（没有钢轨、没有枕木） */
 function drawMagGrooves(){
-  var ZS = [1.05, 1.18, 1.35, 1.6, 1.95, 2.4, 3.0, 3.8, 4.9, 6.2, 8.0, 10.5, 14, 19, 26, 36, 50, 70, 92, 130, 190, 260, 350, 460];
+  var ZS = [1.05, 1.18, 1.35, 1.6, 1.95, 2.4, 3.0, 3.8, 4.9, 6.2, 8.0, 10.5, 14, 19, 26, 36, 50, 70, 92, 130, 190, 250];
   var HW = 0.135;          // 槽半宽（槽宽 27cm）
   var GY = -0.030;         // 槽底低于桥面
   var RIM = 0.020;         // 槽口倒角高度
@@ -300,7 +300,7 @@ function drawMagGrooves(){
 function drawRails(){
   if (isMag()) return drawMagGrooves();
   /* 整条连续绘制（一段一条带），亮度用近→远的线性渐变，避免一节一节的阶梯感 */
-  var ZS = [1.05, 1.18, 1.35, 1.6, 1.95, 2.4, 3.0, 3.8, 4.9, 6.2, 8.0, 10.5, 14, 19, 26, 36, 50, 70, 92, 130, 190, 260, 350, 460];
+  var ZS = [1.05, 1.18, 1.35, 1.6, 1.95, 2.4, 3.0, 3.8, 4.9, 6.2, 8.0, 10.5, 14, 19, 26, 36, 50, 70, 92, 130, 190, 250];
   var HW = 0.058;      // 轨头半宽（轨头宽约 11.6cm）
   var WY = 0.150;      // 轨头顶面高（15cm）
   var WY2 = 0.010;     // 轨底落地点
@@ -1246,11 +1246,6 @@ function drawWorld(){
   drawWalkway();
   drawTies();
   drawRails();
-  /* 远处右侧楼房压到弯曲轨道之上，避免轨道尾段盖住楼体 */
-  if (over >= 0.9 && typeof drawCityBuildings === 'function'){
-    drawCityBuildings(game.rain, 340);
-    drawHaze(game.rain);
-  }
   if (over < 0.25){
     drawLamps();
     drawWires();

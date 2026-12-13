@@ -30,7 +30,6 @@ function drawOutdoor(over){
 
   /* 桥面、护栏都按同一组距离切片绘制：线路是常曲率右弯，
      切片足够密才不会把弧线拉成直线楔形 */
-  var DZ1 = 460;
   var dl = [], dr = [], i2;
   for (i2 = 0; i2 < BSAMP.length; i2++){
     dl.push(P(-5.15, 0.0, BSAMP[i2]));
@@ -186,9 +185,9 @@ function drawCityGround(rainy){
   var s;
   for (s = -1; s <= 1; s += 2){
     var eA = [], eB = [];
-    for (var gi = 0; gi < BSAMP.length; gi++){
-      eA.push(P(s * 4.95, BASE, BSAMP[gi]));
-      eB.push(P(s * (BSAMP[gi] < 300 ? 240 : 380), BASE, BSAMP[gi]));
+    for (var gi = 0; gi < GSAMP.length; gi++){
+      eA.push(P(s * 4.95, BASE, GSAMP[gi]));
+      eB.push(P(s * (GSAMP[gi] < 300 ? 240 : 380), BASE, GSAMP[gi]));
     }
     if (!isFinite(eA[0][0]) || !isFinite(eA[eA.length - 1][0])) continue;
     ctx.save();
@@ -349,7 +348,9 @@ function drawCityBuildings(rainy, minZ){
 
 
 /* 弯道上几何切片用的距离序列（近密远疏）与条带多边形工具 */
-var BSAMP = [2.0, 2.6, 3.4, 4.4, 5.8, 7.5, 9.6, 12, 15.5, 20, 26, 34, 44, 57, 73, 94, 121, 157, 204, 264, 340, 460];
+var BSAMP = [2.0, 2.6, 3.4, 4.4, 5.8, 7.5, 9.6, 12, 15.5, 20, 26, 34, 44, 57, 73, 94, 121, 157, 204, 250];
+/* 地面要一直铺到天边，单独用更远的采样 */
+var GSAMP = [2.0, 2.6, 3.4, 4.4, 5.8, 7.5, 9.6, 12, 15.5, 20, 26, 34, 44, 57, 73, 94, 121, 157, 204, 260, 330, 420, 540, 700, 900];
 
 function stripPoly(ptsA, ptsB){
   if (!ptsA.length || !ptsB.length) return;
