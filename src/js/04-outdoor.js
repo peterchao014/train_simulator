@@ -173,7 +173,7 @@ function drawCityGround(rainy){
   var s;
   for (s = -1; s <= 1; s += 2){
     var pN = P(s * 4.95, BASE, 2.2), pN2 = P(s * 240, BASE, 2.2);
-    var pF = P(s * 4.95, BASE, 430), pF2 = P(s * 240, BASE, 430);
+    var pF = P(s * 4.95, BASE, 1200), pF2 = P(s * 380, BASE, 1200);
     if (!isFinite(pN[0]) || !isFinite(pF[0])) continue;
     ctx.save();
     ctx.beginPath();
@@ -184,11 +184,13 @@ function drawCityGround(rainy){
     /* 屏幕空间竖直渐变：远近过渡完全连续，不会出现横向色条 */
     var yF = pF[1], yN = Math.max(pN[1], pF[1] + 1);
     var g = ctx.createLinearGradient(0, yF, 0, yN);
-    g.addColorStop(0.00, shadeCol(nearC, hazeD, 1.00));
-    g.addColorStop(0.10, shadeCol(nearC, hazeD, 0.78));
-    g.addColorStop(0.26, shadeCol(nearC, hazeD, 0.52));
-    g.addColorStop(0.48, shadeCol(nearC, hazeD, 0.30));
-    g.addColorStop(0.74, shadeCol(nearC, hazeD, 0.12));
+    /* 顶端渐隐到全透明：地面没有“到头”的硬边，而是融进雾里 */
+    g.addColorStop(0.00, 'rgba(' + hazeD[0] + ',' + hazeD[1] + ',' + hazeD[2] + ',0)');
+    g.addColorStop(0.06, 'rgba(' + hazeD[0] + ',' + hazeD[1] + ',' + hazeD[2] + ',0.30)');
+    g.addColorStop(0.14, shadeCol(nearC, hazeD, 0.86));
+    g.addColorStop(0.30, shadeCol(nearC, hazeD, 0.60));
+    g.addColorStop(0.50, shadeCol(nearC, hazeD, 0.36));
+    g.addColorStop(0.74, shadeCol(nearC, hazeD, 0.15));
     g.addColorStop(1.00, shadeCol(nearC, hazeD, 0.00));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, gW, gH);
@@ -261,12 +263,16 @@ function drawCityBuildings(rainy){
     var B = list[k];
     var zF = B.z + B.d, zN2 = B.z;
     if (zF < 2.4) continue;
-    var f = bfog(Math.max(2.6, zN2 + B.d * 0.5)) * 0.78;
+    var zc = zN2 + B.d * 0.5;
+    var f = bfog(Math.max(2.6, zc)) * 0.78;
     var fade = 1 - f * 0.62;
     if (fade <= 0.05) continue;
+    /* 视距末端淡出：最后约 90m 里透明度线性降到 0，不会整排楼突然消失 */
+    var farFade = clamp((ZMAX + 6 - zc) / 90, 0, 1);
+    if (farFade <= 0.01) continue;
 
     var y0 = BASE, y1 = BASE + B.h;
-    var al = clamp((zN2 - 0.8) / 2.2, 0, 1);   /* 建筑不透明，远处只靠雾色变淡 */
+    var al = clamp((zN2 - 0.8) / 2.2, 0, 1) * farFade;   /* 建筑不透明，远端按距离淡出 */
     if (al <= 0.02) continue;
 
     var faceNear = shadeCol(rainy ? [112, 122, 134] : [186, 196, 207], hazeD, f);
