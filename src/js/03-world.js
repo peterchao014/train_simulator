@@ -1246,6 +1246,11 @@ function drawWorld(){
   drawWalkway();
   drawTies();
   drawRails();
+  /* 远处右侧楼房压到弯曲轨道之上，避免轨道尾段盖住楼体 */
+  if (over >= 0.9 && typeof drawCityBuildings === 'function'){
+    drawCityBuildings(game.rain, 200);
+    drawHaze(game.rain);
+  }
   if (over < 0.25){
     drawLamps();
     drawWires();

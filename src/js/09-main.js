@@ -19,6 +19,11 @@ function frame(ts){
   if (++fcount % 20 === 0 && (window.innerWidth !== sw || window.innerHeight !== sh)) layout();
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  /* 暂停 / 结算 / 回主菜单：整体静音 */
+  var quiet = (game.screen !== 'play') || game.paused || game.finished;
+  if (quiet) audioSilence(); else audioUnsilence();
+
   if (game.screen !== 'play'){
     if (game.screen === 'settings') drawSettings(ts);
     else if (game.screen === 'about') drawAbout(ts);
@@ -50,7 +55,8 @@ function frame(ts){
   }
   game.plats = keep;
 
-  updateRain(dt);
+  /* 暂停 / 结算时：雨滴不再下落，雨刮停在当前角度 */
+  if (!game.paused && !game.finished) updateRain(dt);
   drawWorld();
   drawCockpit();
   drawWindshieldRain();

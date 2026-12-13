@@ -7,6 +7,7 @@
 
 var AC = null, AMS = null, NOISE = null;
 var rollSrc = null, rollF = null, rollG = null, mtrOsc = null, mtrG = null;
+var windG = null, windF = null;
 
 /* 首次需要用户手势才能创建/恢复 AudioContext */
 function audioInit(){
@@ -198,7 +199,7 @@ function tractionUpdate(v){
   }
 }
 
-/* ===== 制动「呲呲」声：高频细密的气声（不是低频的“夫”），
+/* ===== 制动「呲——」声：一整条连续的高频长嘶，不是一下一下的“呲呲”，
    急刹最大、普通制动小一档，音量随车速降低由大变小 ===== */
 
 var brk = null;
@@ -209,36 +210,29 @@ function ensureBrake(){
   var src = AC.createBufferSource();
   src.buffer = noiseBuf(); src.loop = true;
 
-  /* 先把低频削干净，只留高频“嘶”的部分 */
+  /* 把低频全部削掉，只留尖锐的气流 */
   var hp = AC.createBiquadFilter();
-  hp.type = 'highpass'; hp.frequency.value = 2600; hp.Q.value = 0.7;
+  hp.type = 'highpass'; hp.frequency.value = 3600; hp.Q.value = 0.7;
   var hp2 = AC.createBiquadFilter();
-  hp2.type = 'highpass'; hp2.frequency.value = 3200; hp2.Q.value = 0.7;
+  hp2.type = 'highpass'; hp2.frequency.value = 4600; hp2.Q.value = 0.7;
 
-  /* 主气声带：4.8k 附近，Q 高一些，像气阀在细密地漏气 */
+  /* 主气声带：又高又窄，像气阀在持续地漏气 */
   var bp = AC.createBiquadFilter();
-  bp.type = 'bandpass'; bp.frequency.value = 4800; bp.Q.value = 1.5;
+  bp.type = 'bandpass'; bp.frequency.value = 7000; bp.Q.value = 1.1;
 
-  /* 一点点更亮的气流，避免听起来发闷 */
+  /* 更亮的一层，避免听起来发闷 */
   var bp2 = AC.createBiquadFilter();
-  bp2.type = 'bandpass'; bp2.frequency.value = 7200; bp2.Q.value = 1.2;
-  var g2 = AC.createGain(); g2.gain.value = 0.35;
+  bp2.type = 'bandpass'; bp2.frequency.value = 9800; bp2.Q.value = 0.9;
+  var g2 = AC.createGain(); g2.gain.value = 0.45;
 
-  /* 轻微的高频颤动，做出“呲—呲—”的颗粒感 */
-  var mix = AC.createGain();
-  var lfo = AC.createOscillator();
-  lfo.type = 'sine'; lfo.frequency.value = 7.5;
-  var lfoDepth = AC.createGain(); lfoDepth.gain.value = 0.28;
-  var mod = AC.createGain(); mod.gain.value = 0.78;
-  lfo.connect(lfoDepth); lfoDepth.connect(mod.gain);
-
+  var mix = AC.createGain(); mix.gain.value = 1;
   var g = AC.createGain(); g.gain.value = 0.0001;
 
   src.connect(hp); hp.connect(hp2);
   hp2.connect(bp); bp.connect(mix);
   hp2.connect(bp2); bp2.connect(g2); g2.connect(mix);
-  mix.connect(mod); mod.connect(g); g.connect(AMS);
-  src.start(t); lfo.start(t);
+  mix.connect(g); g.connect(AMS);
+  src.start(t);
   brk = { src: src, bp: bp, g: g };
 }
 
@@ -251,12 +245,12 @@ function brakeUpdate(v){
   if (game.ebOn && v > 0.05){
     /* 急刹：长呲声，随车速降低由大减小 */
     target = 0.020 + 0.062 * f;
-    brk.bp.frequency.setTargetAtTime(4200 + 1600 * f, t, 0.3);
+    brk.bp.frequency.setTargetAtTime(6600 + 2600 * f, t, 0.3);
     tc = 0.25;
   } else if (game.notch < 0 && v > 0.05){
     /* 普通制动：同音色，音量小一档 */
     target = 0.008 + 0.024 * f;
-    brk.bp.frequency.setTargetAtTime(4000 + 1200 * f, t, 0.3);
+    brk.bp.frequency.setTargetAtTime(6200 + 2200 * f, t, 0.3);
   }
   brk.g.gain.setTargetAtTime(target, t, tc);
 }
@@ -280,6 +274,18 @@ function ensureLoop(){
   mtrG = AC.createGain(); mtrG.gain.value = 0.0001;
   mtrOsc.connect(mlp); mlp.connect(mtrG); mtrG.connect(AMS);
   mtrOsc.start(t);
+
+  /* 风噪：速度高起来才有的一层「呼——」 */
+  var wsrc = AC.createBufferSource();
+  wsrc.buffer = noiseBuf(); wsrc.loop = true;
+  var wbp = AC.createBiquadFilter();
+  wbp.type = 'bandpass'; wbp.frequency.value = 620; wbp.Q.value = 0.55;
+  var wlp = AC.createBiquadFilter();
+  wlp.type = 'lowpass'; wlp.frequency.value = 2400;
+  windG = AC.createGain(); windG.gain.value = 0.0001;
+  wsrc.connect(wbp); wbp.connect(wlp); wlp.connect(windG); windG.connect(AMS);
+  wsrc.start(t);
+  windF = wbp;
 }
 
 /* 每帧调用：v 为车速 m/s */
@@ -296,10 +302,33 @@ function audioUpdate(v){
   mtrG.gain.setTargetAtTime(sp * 0.014, t, 0.25);
   mtrOsc.frequency.setTargetAtTime(56 + sp * 120, t, 0.25);
 
+  /* 风声：车速越高越明显，低速完全听不到 */
+  if (windG){
+    var wf = clamp((sp - 0.42) / 0.58, 0, 1);
+    var wv = game.soundOn ? Math.pow(wf, 1.35) * (isMag() ? 0.055 : 0.045) : 0;
+    windG.gain.setTargetAtTime(Math.max(0.0001, wv), t, 0.35);
+    windF.frequency.setTargetAtTime(520 + 900 * wf, t, 0.35);
+  }
+
   /* 起步瞬间触发一次发车声 */
   if (game.door === 'closed' && v > 0.45 && !game.sndRun){
     game.sndRun = true;
     soundDepart();
   }
   if (v < 0.06 && game.sndRun) game.sndRun = false;
+}
+
+/* 暂停 / 退出：整体静音（不改动各个音源的状态，恢复时原样接上） */
+function audioSilence(){
+  if (!AC) return;
+  var t = AC.currentTime;
+  AMS.gain.cancelScheduledValues(t);
+  AMS.gain.setTargetAtTime(0.0001, t, 0.02);
+}
+
+function audioUnsilence(){
+  if (!AC) return;
+  var t = AC.currentTime;
+  AMS.gain.cancelScheduledValues(t);
+  AMS.gain.setTargetAtTime(game.soundOn ? 2.2 * (game.vol === undefined ? 1 : game.vol) : 0, t, 0.05);
 }

@@ -91,15 +91,7 @@ function drawOutdoor(over){
   drawBridgeSide(rainy);
 
   /* 地平线雾气：把远处楼房与地面的接缝、天与地的硬边一起融掉 */
-  var hzY = cyS + gH * 0.015;
-  var hb = ctx.createLinearGradient(0, hzY - gH * 0.11, 0, hzY + gH * 0.16);
-  var hc = rainy ? '206,218,228' : '222,238,250';
-  hb.addColorStop(0.00, 'rgba(' + hc + ',0)');
-  hb.addColorStop(0.46, 'rgba(' + hc + ',0.34)');
-  hb.addColorStop(0.56, 'rgba(' + hc + ',0.30)');
-  hb.addColorStop(1.00, 'rgba(' + hc + ',0)');
-  ctx.fillStyle = hb;
-  ctx.fillRect(0, hzY - gH * 0.085, gW, gH * 0.21);
+  drawHaze(rainy);
 
   /* 高架桥护栏：墙身沿弯线连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走
      磁浮段没有栅栏，只剩一道很低的女儿墙 */
@@ -251,7 +243,21 @@ function drawBridgeSide(rainy){
 /* 建筑/地面用的视距雾（比隧道远得多） */
 function bfog(z){ return clamp((z - 8) / 210, 0, 1); }
 
-function drawCityBuildings(rainy){
+function drawHaze(rainy){
+  var hzY = cyS + gH * 0.015;
+  var hb = ctx.createLinearGradient(0, hzY - gH * 0.11, 0, hzY + gH * 0.16);
+  var hc = rainy ? '206,218,228' : '222,238,250';
+  hb.addColorStop(0.00, 'rgba(' + hc + ',0)');
+  hb.addColorStop(0.46, 'rgba(' + hc + ',0.34)');
+  hb.addColorStop(0.56, 'rgba(' + hc + ',0.30)');
+  hb.addColorStop(1.00, 'rgba(' + hc + ',0)');
+  ctx.fillStyle = hb;
+  ctx.fillRect(0, hzY - gH * 0.085, gW, gH * 0.21);
+}
+
+/* minZ > 0 时只画更远的那部分楼：用于在钢轨之后叠加一次，
+   让远处右侧楼房盖在弯曲的轨道之上 */
+function drawCityBuildings(rainy, minZ){
   var STEP = 15;                       // 每 15m 一组
   var ZMAX = 430;
   var mag = isMag();
@@ -264,6 +270,7 @@ function drawCityBuildings(rainy){
     var wz = baseZ + k * STEP;
     var zN = wz - game.dist;
     if (zN > ZMAX || zN + STEP < 3) continue;
+    if (minZ && zN + STEP < minZ) continue;
     for (s = -1; s <= 1; s += 2){
       var r1 = hash2(wz, s * 1.7), r2 = hash2(wz * 1.31, s * 2.3), r3 = hash2(wz * 0.77, s * 5.1);
       if (mag && r1 < 0.28) continue;                 // 磁浮沿线更空旷
