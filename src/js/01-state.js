@@ -30,7 +30,12 @@ var game = {
   soundOn: true,      // 设置项：声音开关
   vol: 1,             // 设置项：音量 0..1
   train: 'metro',     // 设置项：列车类型 metro / maglev
-  sndRun: false       // 发车音效是否已触发（起步一次）
+  sndRun: false,      // 发车音效是否已触发（起步一次）
+  stopIdx: 0,         // 下一站序号
+  nextName: '',       // 下一站名称
+  finalRun: false,    // 全线跑完后的终点直道段
+  straightFrom: 0,    // 从该里程起线路为直线
+  finished: false     // 已在终点停车牌停住，本轮结束
 };
 
 /* 声音开关的持久化（file:// 下 localStorage 可能不可用，全部包起来） */
@@ -86,6 +91,34 @@ var MAG_CITIES = {
 };
 
 var STATION0 = 1000, STATION_GAP = 1200;
+
+/* 跑完最后一站后的直道长度（终点停车牌就在末端） */
+function endRunLen(){ return isMag() ? 2200 : 700; }
+
+function routeNames(){
+  var C = isMag() ? MAG_CITIES[MAG_CITY] : CITIES[game.city];
+  return (C && C.names) ? C.names : [];
+}
+
+/* 由里程推出“下一站”的序号 / 位置 / 名称；超出末站即为终点直道 */
+function nextStopInfo(from){
+  var G = gapNow(), names = routeNames(), last = names.length - 1;
+  var k = Math.floor((from - STATION0) / G) + 1;
+  if (k > last){
+    return { idx: last + 1, pos: stationPos(last) + endRunLen(), name: '终点停车牌', final: true };
+  }
+  return { idx: k, pos: stationPos(k), name: names[k] || '', final: false };
+}
+
+/* 切到下一个停车点（含终点直道） */
+function gotoNextStop(){
+  var info = nextStopInfo(game.dist);
+  setNextStation(info.pos);
+  game.stopIdx = info.idx;
+  game.nextName = info.name;
+  game.finalRun = !!info.final;
+  if (info.final) game.straightFrom = stationPos(routeNames().length - 1);
+}
 
 /* 磁浮线：只保留两站（龙阳路 — 浦东国际机场），站间 15 km */
 var MAG_GAP = 15000;
@@ -163,6 +196,8 @@ function startCity(c){
   game.door = 'open'; game.doorP = 1; game.dwell = 0; game.dwellReady = false;
   game.stoppedAt = true; game.moving = false; game.holdStop = false;
   game.dwellNeed = 5; game.closeHinted = false; game.paused = false;
+  game.stopIdx = 0; game.nextName = C.names[0] || '';
+  game.finalRun = false; game.finished = false; game.straightFrom = 0;
   game.screen = 'play'; lastT = 0;
 }
 

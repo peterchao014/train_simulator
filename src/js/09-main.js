@@ -38,8 +38,12 @@ function frame(ts){
   BEND_F = clamp(envAt(game.dist + 2), 0, 1);   // 隧道里不弯，露天才弯
 
   // 站台区间：从停车标向后（里程更小的一侧）延伸约一列车长，停车标就在站台末端
-  stE = game.nextStop + STOP_BACK;   // 端墙仍在停车标前方 5m，站台总长不变
-  stS = stE - PLAT_LEN;
+  if (game.finalRun){
+    stS = -1e6; stE = -1e6;          // 终点直道没有站台
+  } else {
+    stE = game.nextStop + STOP_BACK;   // 端墙仍在停车标前方 5m，站台总长不变
+    stS = stE - PLAT_LEN;
+  }
   var keep = [];
   for (var pi = 0; pi < game.plats.length; pi++){
     if (game.plats[pi].e > game.dist - 130) keep.push(game.plats[pi]);
@@ -146,6 +150,12 @@ window.addEventListener('pointerdown', function(e){
   if (game.screen === 'about'){
     if (inRect(aboutBackGeom(), p, 0)){ game.screen = 'menu'; }
     else { aboutDrag = true; aboutLastY = p[1]; }
+    e.preventDefault(); return;
+  }
+  if (game.finished){
+    var FG = finishGeom();
+    if (inRect(FG.restart, p, gH * 0.012)){ startCity(game.city || '北京'); }
+    else if (inRect(FG.home, p, gH * 0.012)){ game.finished = false; game.screen = 'menu'; lastT = 0; }
     e.preventDefault(); return;
   }
   if (game.paused){

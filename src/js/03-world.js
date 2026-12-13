@@ -434,6 +434,23 @@ function drawStation(){
   var f = tfog(z);
   var nearA = clamp((z - 2.0) / 5, 0, 1);          // 贴近时淡出，避免大色块
 
+  /* 终点直道：没有站台，只有地面停车线 + 一块停车牌 */
+  if (game.finalRun){
+    if (mz > 0.8 && mz < 120){
+      var e1 = P(-1.45, 0.05, mz), e2 = P(1.45, 0.05, mz);
+      var e3 = P(1.45, 0.05, mz + 0.55), e4 = P(-1.45, 0.05, mz + 0.55);
+      ctx.beginPath();
+      ctx.moveTo(e1[0], e1[1]); ctx.lineTo(e2[0], e2[1]);
+      ctx.lineTo(e3[0], e3[1]); ctx.lineTo(e4[0], e4[1]);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,214,110,' + (0.85 - tfog(mz) * 0.6) + ')';
+      ctx.fill();
+    }
+    drawEndSign(z, f);
+    drawEndBarrier(mz + 6.0, f);
+    return;
+  }
+
   /* 地面上：站台末端平面补一道与屏蔽门同高的黑框玻璃栅栏，封住端头（磁浮无栅栏） */
   if (OVST && !isMag()){
     var ez = stE - game.dist;                      // 站台真正的末端平面
@@ -1271,3 +1288,96 @@ function drawWorld(){
 /* ============================================================
    地面段（高架桥 + 天空 + 城市）
    ============================================================ */
+
+
+/* 终点停车牌：横跨轨道的门架 + 红底白字「停车」 */
+function drawEndSign(z, f){
+  if (!(z > 1.2) || z > 260) return;
+  var ea = clamp((z - 1.5) / 3.5, 0, 1) * (1 - f * 0.7);
+  if (ea <= 0.01) return;
+  var shade = 1 - f * 0.7;
+  var dark = 'rgba(' + Math.round(52 * shade) + ',' + Math.round(56 * shade) + ',' + Math.round(62 * shade) + ',' + ea.toFixed(3) + ')';
+
+  /* 两侧立柱 */
+  var posts = [-2.62, 2.44], i;
+  for (i = 0; i < 2; i++){
+    var p1 = P(posts[i], 0.0, z), p2 = P(posts[i] + 0.18, 0.0, z),
+        p3 = P(posts[i] + 0.18, 4.45, z), p4 = P(posts[i], 4.45, z);
+    if (!isFinite(p1[0]) || !isFinite(p3[0])) return;
+    ctx.globalAlpha = ea;
+    ctx.beginPath();
+    ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]);
+    ctx.lineTo(p3[0], p3[1]); ctx.lineTo(p4[0], p4[1]);
+    ctx.closePath();
+    ctx.fillStyle = dark;
+    ctx.fill();
+  }
+
+  /* 牌面 */
+  var b1 = P(-2.30, 3.05, z), b2 = P(2.30, 3.05, z),
+      b3 = P(2.30, 4.55, z), b4 = P(-2.30, 4.55, z);
+  if (!isFinite(b1[0]) || !isFinite(b3[0])) return;
+  ctx.globalAlpha = ea;
+  ctx.beginPath();
+  ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]);
+  ctx.lineTo(b3[0], b3[1]); ctx.lineTo(b4[0], b4[1]);
+  ctx.closePath();
+  ctx.fillStyle = 'rgb(' + Math.round(196 * shade) + ',' + Math.round(36 * shade) + ',' + Math.round(42 * shade) + ')';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,' + (0.92 * ea).toFixed(3) + ')';
+  ctx.lineWidth = Math.max(1.1, 0.035 * FOCAL / z);
+  ctx.stroke();
+
+  var bwPx = Math.hypot(b2[0] - b1[0], b2[1] - b1[1]);
+  var bhPx = Math.hypot(b4[0] - b1[0], b4[1] - b1[1]);
+  var fs = Math.min(bhPx * 0.82, bwPx * 0.32);
+  if (fs > 3.0){
+    ctx.font = '800 ' + fs.toFixed(1) + 'px ' + FONT_STACK;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,' + ea.toFixed(3) + ')';
+    ctx.fillText('停车', (b1[0] + b3[0]) / 2, (b1[1] + b3[1]) / 2);
+    if (fs > 14){
+      ctx.font = '600 ' + (fs * 0.30).toFixed(1) + 'px ' + FONT_STACK;
+      ctx.fillText('TERMINUS', (b1[0] + b3[0]) / 2, (b1[1] + b3[1]) / 2 + fs * 0.78);
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* 终点止冲挡：红白斜纹挡墙，横在停车牌后方，远远就能看见 */
+function drawEndBarrier(zb, f){
+  if (!(zb > 1.5) || zb > 240) return;
+  var ea = clamp((zb - 2.0) / 4, 0, 1) * (1 - f * 0.72);
+  if (ea <= 0.01) return;
+  var shade = 1 - f * 0.7;
+  var N = 8, x0 = -2.4, wS = 4.8 / N, i;
+  for (i = 0; i < N; i++){
+    var xa = x0 + i * wS, xb = xa + wS;
+    var q1 = P(xa, 0.03, zb), q2 = P(xb, 0.03, zb),
+        q3 = P(xb, 1.05, zb), q4 = P(xa, 1.05, zb);
+    ctx.beginPath();
+    ctx.moveTo(q1[0], q1[1]); ctx.lineTo(q2[0], q2[1]);
+    ctx.lineTo(q3[0], q3[1]); ctx.lineTo(q4[0], q4[1]);
+    ctx.closePath();
+    ctx.globalAlpha = ea;
+    ctx.fillStyle = (i % 2) ? 'rgb(' + Math.round(232 * shade) + ',' + Math.round(236 * shade) + ',' + Math.round(240 * shade) + ')'
+                           : 'rgb(' + Math.round(190 * shade) + ',' + Math.round(34 * shade) + ',' + Math.round(40 * shade) + ')';
+    ctx.fill();
+  }
+  /* 两端立柱 */
+  var posts = [-2.45, 2.35];
+  for (i = 0; i < 2; i++){
+    var r1 = P(posts[i], 0.0, zb), r2 = P(posts[i] + 0.10, 0.0, zb),
+        r3 = P(posts[i] + 0.10, 1.32, zb), r4 = P(posts[i], 1.32, zb);
+    ctx.beginPath();
+    ctx.moveTo(r1[0], r1[1]); ctx.lineTo(r2[0], r2[1]);
+    ctx.lineTo(r3[0], r3[1]); ctx.lineTo(r4[0], r4[1]);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(' + Math.round(58 * shade) + ',' + Math.round(62 * shade) + ',' + Math.round(68 * shade) + ',' + ea.toFixed(3) + ')';
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}

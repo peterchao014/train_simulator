@@ -435,6 +435,42 @@ function pauseGeom(){
   };
 }
 
+function finishGeom(){
+  var pw = Math.min(gW * 0.66, gH * 1.70), ph = gH * 0.52;
+  var px = (gW - pw) / 2, py = (gH - ph) / 2;
+  var bw = pw * 0.66, bh = ph * 0.185, gap = ph * 0.085;
+  var bx = px + (pw - bw) / 2;
+  var y0 = py + ph * 0.365;
+  return {
+    panel:   { x: px, y: py, w: pw, h: ph },
+    restart: { x: bx, y: y0, w: bw, h: bh },
+    home:    { x: bx, y: y0 + bh + gap, w: bw, h: bh }
+  };
+}
+
+function drawFinishPanel(){
+  var G = finishGeom(), P0 = G.panel;
+  ctx.fillStyle = 'rgba(4,7,11,0.76)';
+  ctx.fillRect(0, 0, gW, gH);
+
+  rr(P0.x, P0.y, P0.w, P0.h, gH * 0.045);
+  var lg = ctx.createLinearGradient(0, P0.y, 0, P0.y + P0.h);
+  lg.addColorStop(0, 'rgba(18,34,30,0.97)');
+  lg.addColorStop(1, 'rgba(8,16,14,0.97)');
+  ctx.fillStyle = lg; ctx.fill();
+  ctx.strokeStyle = 'rgba(110,206,164,0.42)';
+  ctx.lineWidth = 1.6; ctx.stroke();
+
+  txt('全部车站已跑完', P0.x + P0.w / 2, P0.y + P0.h * 0.155, gH * 0.055, '#eafaf2', 'center', 800);
+  txt(game.city + ' · 停靠 ' + game.stations + ' 站 · 里程 ' +
+      (Math.max(0, game.dist - game.odoBase) / 1000).toFixed(2) + ' km',
+      P0.x + P0.w / 2, P0.y + P0.h * 0.258, gH * 0.024,
+      'rgba(150,204,182,0.8)', 'center', 500);
+
+  drawButton(G.restart, '重来', 'primary', 0);
+  drawButton(G.home, '返回主菜单', 'ghost', 0);
+}
+
 function drawPausePanel(){
   var G = pauseGeom(), P0 = G.panel;
   ctx.fillStyle = 'rgba(4,7,11,0.74)';

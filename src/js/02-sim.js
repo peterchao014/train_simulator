@@ -5,7 +5,7 @@
 var MAG_A = 37.5 / 3.6, MAG_B = 30 / 3.6;
 
 function update(dt){
-  if (game.paused) return;      // 暂停：物理与计时全部冻结
+  if (game.paused || game.finished) return;   // 暂停 / 结束：物理与计时全部冻结
   var n = game.notch;
   var a = 0;
   if (n > 0){
@@ -79,12 +79,12 @@ function update(dt){
   // 停稳后：站台与停车标保持原样，直到再次发车才切到下一站
   if (game.holdStop && game.v > 1.5){
     game.holdStop = false;
-    setNextStation(nextStationAfter(game.dist));
+    gotoNextStop();
   }
 
   if (game.moving && game.v <= 0.6){
     game.moving = false;
-    if (nearMark){
+    if (nearMark && !game.finalRun){
       game.stoppedAt = true;
       game.door = 'closed'; game.doorP = 0; game.dwell = 0; game.dwellReady = false;
       toast('已对准停车标 · 请开门', '#59f0b6');
@@ -97,9 +97,21 @@ function update(dt){
     }
   }
 
+  /* 终点：停在停车牌附近即本轮结束 */
+  if (game.finalRun && !game.finished && !game.moving && game.v < 0.3 && Math.abs(remain) <= 9){
+    game.finished = true;
+    if (typeof audioUpdate === 'function') audioUpdate(0);
+    toast('到达终点停车牌 · 本轮结束', '#59f0b6');
+  }
+
   if (!game.holdStop && remain < -60){
+    if (game.finalRun){
+      game.finished = true;
+      toast('冲过终点停车牌 · 本轮结束', '#ff8a8a');
+      return;
+    }
     toast('越过停车标 · 本站未停靠', '#ff8a8a');
-    setNextStation(nextStationAfter(game.dist));
+    gotoNextStop();
     game.stoppedAt = false;
     game.door = 'closed'; game.doorP = 0; game.dwell = 0; game.dwellReady = false;
   }

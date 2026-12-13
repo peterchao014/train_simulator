@@ -61,7 +61,16 @@ function OFF(d){ return 0; }
    每帧以相机切线为基准重新计算，所以不会随里程累积偏移。 */
 var CURV = 1 / 1000;
 var BEND_F = 1;                       // 0=隧道内（不弯） 1=露天
-function bendAt(z){ return 0.5 * CURV * z * z * BEND_F; }
+function bendAt(z){
+  var k = CURV * BEND_F;
+  /* 终点段：从最后一站起改走直线（沿弯道切线继续延伸） */
+  if (game.finalRun){
+    var zs = game.straightFrom - game.dist;
+    if (zs < 0) zs = 0;
+    if (z > zs) return 0.5 * k * zs * zs + k * zs * (z - zs);
+  }
+  return 0.5 * k * z * z;
+}
 
 /* 透视投影：局部横向坐标 lx、相对地面高度 y、前方距离 z */
 

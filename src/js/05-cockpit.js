@@ -569,7 +569,7 @@ function drawHUD(now){
 
   // 顶部信息条
   var remain = game.nextStop - game.dist;
-  var main, sub;
+  var main, sub, name = '';
   if (game.holdStop){
     main = '本站已停稳';
     sub = '第 ' + game.stations + ' 站';
@@ -582,25 +582,35 @@ function drawHUD(now){
   } else if (remain > 0){
     main = '下一站';
     sub = (remain >= 1000 ? (remain / 1000).toFixed(2) + ' km' : Math.round(remain) + ' m');
+    name = game.nextName || '';
   } else {
     main = '已越过停车标';
     sub = Math.abs(Math.round(remain)) + ' m';
   }
   var cxp = gW * 0.5, cyp = gH * 0.148;
-  ctx.font = '600 ' + (gH * 0.032) + 'px ' + FONT_STACK;
+  var fMain = gH * 0.030, fSub = gH * 0.038;
+  ctx.font = '600 ' + fMain + 'px ' + FONT_STACK;
   var wMain = ctx.measureText(main).width;
-  ctx.font = '700 ' + (gH * 0.038) + 'px ' + FONT_STACK;
+  ctx.font = '700 ' + fSub + 'px ' + FONT_STACK;
   var wSub = ctx.measureText(sub).width;
-  var pw = wMain + wSub + gH * 0.16, ph = gH * 0.078;
+  ctx.font = '600 ' + fMain + 'px ' + FONT_STACK;
+  var wName = name ? ctx.measureText(name).width : 0;
+  var gapT = gH * 0.020;
+  var pw = wMain + wSub + (name ? wName + gapT : 0) + gH * 0.16, ph = gH * 0.078;
   rr(cxp - pw / 2, cyp - ph / 2, pw, ph, ph / 2);
   ctx.fillStyle = 'rgba(7,12,17,0.62)';
   ctx.fill();
   ctx.strokeStyle = remain < 200 ? 'rgba(255,200,90,0.5)' : 'rgba(120,190,220,0.28)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  txt(main, cxp - pw / 2 + gH * 0.070, cyp, gH * 0.030, 'rgba(175,205,228,0.85)', 'left', 500);
-  txt(sub, cxp + pw / 2 - gH * 0.070, cyp, gH * 0.038,
-      remain < 200 ? '#ffcd66' : '#9fe8ff', 'right', 700);
+  var tx = cxp - pw / 2 + gH * 0.070;
+  txt(main, tx, cyp, fMain, 'rgba(175,205,228,0.85)', 'left', 500);
+  tx += wMain + gapT;
+  txt(sub, tx, cyp, fSub, remain < 200 ? '#ffcd66' : '#9fe8ff', 'left', 700);
+  if (name){
+    tx += wSub + gapT;
+    txt(name, tx, cyp, fMain, 'rgba(198,224,244,0.95)', 'left', 600);
+  }
 
   // 限速提示
   txt('限速 ' + limitKmh() + ' km/h', gW - gH * 0.055, gH * 0.075, gH * 0.024, 'rgba(160,190,215,0.45)', 'right', 500);
@@ -635,7 +645,8 @@ function drawHUD(now){
 
   // 左上角暂停按钮；暂停时盖一层菜单
   drawPauseBtn();
-  if (game.paused) drawPausePanel();
+  if (game.finished) drawFinishPanel();
+  else if (game.paused) drawPausePanel();
 }
 
 /* ============================================================
