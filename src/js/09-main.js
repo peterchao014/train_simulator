@@ -35,6 +35,7 @@ function frame(ts){
   var bob = Math.sin(ts * 0.009) * gH * 0.003 * Math.min(1, game.v / 12);
   cyS = baseCY + bob;
   camOff = OFF(game.dist);
+  BEND_F = clamp(envAt(game.dist + 2), 0, 1);   // 隧道里不弯，露天才弯
 
   // 站台区间：从停车标向后（里程更小的一侧）延伸约一列车长，停车标就在站台末端
   stE = game.nextStop + STOP_BACK;   // 端墙仍在停车标前方 5m，站台总长不变

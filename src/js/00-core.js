@@ -54,7 +54,14 @@ function txt(s, x, y, size, color, align, weight){
 
 /* 线路中心线偏移（缓和的 S 弯，制造真实曲线感） */
 
-function OFF(d){ return 32 * Math.sin(d * 0.0015) + 8 * Math.sin(d * 0.0043 + 1.1); }
+/* 线路走向：不再左右蜿蜒，改成一直向右的常曲率弯 */
+function OFF(d){ return 0; }
+
+/* 常曲率右弯：相对相机的横向偏移 = κ·z²/2（米）。
+   每帧以相机切线为基准重新计算，所以不会随里程累积偏移。 */
+var CURV = 1 / 1000;
+var BEND_F = 1;                       // 0=隧道内（不弯） 1=露天
+function bendAt(z){ return 0.5 * CURV * z * z * BEND_F; }
 
 /* 透视投影：局部横向坐标 lx、相对地面高度 y、前方距离 z */
 
@@ -80,7 +87,7 @@ function tunnelLayerBegin(){
 function tunnelLayerEnd(real){ ctx = real; }
 function P(lx, y, z){
   var off = OFF(game.dist + z) - camOff;
-  var x = lx + off;
+  var x = lx + off + bendAt(z);
   var zr = z;
   if (zr < 0.22) zr = 0.22;             // 贴到相机平面时不翻折
   var wy = y + liftAt(game.dist + z) - LIFT_NOW;   // 轨道随坡道升起

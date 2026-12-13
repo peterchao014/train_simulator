@@ -28,12 +28,19 @@ function drawOutdoor(over){
   /* 桥下的城市地面（先铺地，楼才站得住） */
   drawCityGround(rainy);
 
-  /* 高架桥桥面：整片白色砖瓦 + 一条连续渐变（不再按段切线，避免出现分割线） */
-  var DZ0 = 2.0, DZ1 = 460;   // 与护栏、桥身、钢轨统一到同一远端，避免出现横截面
-  var dA = P(-5.15, 0.0, DZ0), dB = P(-5.15, 0.0, DZ1),
-      dC = P(5.0, 0.0, DZ1), dc = P(5.0, 0.0, DZ0);
-  quad4p(dA, dB, dC, dc, rainy ? 'rgb(212,216,221)' : 'rgb(234,236,239)', 1);
-  var gFar = dB[1], gNear = dA[1];
+  /* 桥面、护栏都按同一组距离切片绘制：线路是常曲率右弯，
+     切片足够密才不会把弧线拉成直线楔形 */
+  var DZ1 = 460;
+  var dl = [], dr = [], i2;
+  for (i2 = 0; i2 < BSAMP.length; i2++){
+    dl.push(P(-5.15, 0.0, BSAMP[i2]));
+    dr.push(P(5.0, 0.0, BSAMP[i2]));
+  }
+  stripPoly(dl, dr);
+  ctx.fillStyle = rainy ? 'rgb(212,216,221)' : 'rgb(234,236,239)';
+  ctx.fill();
+
+  var gFar = dl[BSAMP.length - 1][1], gNear = dl[0][1];
   if (gNear > gFar + 1){
     var dg = ctx.createLinearGradient(0, gFar, 0, gNear);
     if (rainy){
@@ -45,34 +52,35 @@ function drawOutdoor(over){
       dg.addColorStop(1, 'rgba(118,138,156,0.00)');  // 白天整条车道都亮
     }
     ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(dA[0], dA[1]); ctx.lineTo(dB[0], dB[1]);
-    ctx.lineTo(dC[0], dC[1]); ctx.lineTo(dc[0], dc[1]);
-    ctx.closePath();
+    stripPoly(dl, dr);
     ctx.clip();
     ctx.fillStyle = dg;
     ctx.fillRect(0, 0, gW, gH);
     ctx.restore();
   }
 
-  /* 砖缝：纵向按 x 定，横向按世界里程定，随车滚动 */
+  /* 砖缝：纵向缝跟着弯线走，横向缝按世界里程 */
   var DKI = rainy ? 0.34 : 0.26;
-  for (var bxp = -4.55; bxp <= 4.5; bxp += 1.15){
-    var ba = P(bxp, 0.004, 2.2), bb = P(bxp, 0.004, 120);
+  var bxp, bi;
+  ctx.strokeStyle = '#9aa6b2';
+  ctx.lineWidth = 1;
+  for (bxp = -4.55; bxp <= 4.5; bxp += 1.15){
     ctx.globalAlpha = DKI * 0.7;
-    ctx.strokeStyle = '#9aa6b2';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(ba[0], ba[1]); ctx.lineTo(bb[0], bb[1]); ctx.stroke();
+    ctx.beginPath();
+    for (bi = 0; bi < BSAMP.length; bi++){
+      var bp = P(bxp, 0.004, BSAMP[bi]);
+      if (!bi) ctx.moveTo(bp[0], bp[1]); else ctx.lineTo(bp[0], bp[1]);
+    }
+    ctx.stroke();
   }
   var wbd = Math.floor((game.dist + 2.0) / 2.0) * 2.0;
-  for (var kb = 0; kb < 48; kb++){
+  for (var kb = 0; kb < 60; kb++){
     var wz2 = wbd + kb * 2.0;
     var zb2 = wz2 - game.dist;
     if (zb2 < 2.0) continue;
     if (zb2 > 120) break;
     var c1b = P(-5.15, 0.004, zb2), c2b = P(5.0, 0.004, zb2);
     ctx.globalAlpha = DKI * (1 - ((zb2 - 2) / 94) * 0.55);
-    ctx.strokeStyle = '#9aa6b2';
     ctx.beginPath(); ctx.moveTo(c1b[0], c1b[1]); ctx.lineTo(c2b[0], c2b[1]); ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -93,13 +101,26 @@ function drawOutdoor(over){
   ctx.fillStyle = hb;
   ctx.fillRect(0, hzY - gH * 0.085, gW, gH * 0.21);
 
-  /* 高架桥护栏：墙身连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走
+  /* 高架桥护栏：墙身沿弯线连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走
      磁浮段没有栅栏，只剩一道很低的女儿墙 */
   var FEN = isMag() ? 0.18 : 1.20, FTOP = isMag() ? 0.26 : 1.34;
-  quad4p(P(-5.15, 0, 2), P(-5.15, FEN, 2), P(-5.15, FEN, DZ1), P(-5.15, 0, DZ1), 'rgba(210,217,224,0.97)', 1);
-  quad4p(P(-5.15, FEN, 2), P(-5.15, FTOP, 2), P(-5.15, FTOP, DZ1), P(-5.15, FEN, DZ1), 'rgba(176,186,196,0.97)', 1);
-  quad4p(P(5.0, 0, 2), P(5.0, FEN, 2), P(5.0, FEN, DZ1), P(5.0, 0, DZ1), 'rgba(203,210,218,0.97)', 1);
-  quad4p(P(5.0, FEN, 2), P(5.0, FTOP, 2), P(5.0, FTOP, DZ1), P(5.0, FEN, DZ1), 'rgba(168,178,188,0.97)', 1);
+  var xs = [-5.15, 5.0], xi;
+  for (xi = 0; xi < 2; xi++){
+    var xw = xs[xi];
+    var pa = [], pb = [], pc = [];
+    for (bi = 0; bi < BSAMP.length; bi++){
+      pa.push(P(xw, 0.0, BSAMP[bi]));
+      pb.push(P(xw, FEN, BSAMP[bi]));
+      pc.push(P(xw, FTOP, BSAMP[bi]));
+    }
+    stripPoly(pa, pb);
+    ctx.fillStyle = xi ? 'rgba(203,210,218,0.97)' : 'rgba(210,217,224,0.97)';
+    ctx.fill();
+    stripPoly(pb, pc);
+    ctx.fillStyle = xi ? 'rgba(168,178,188,0.97)' : 'rgba(176,186,196,0.97)';
+    ctx.fill();
+  }
+
   var SEGP = 6.0;
   var wp0 = Math.floor((game.dist + 2.0) / SEGP) * SEGP;
   ctx.strokeStyle = 'rgba(126,138,150,0.55)';
@@ -172,17 +193,17 @@ function drawCityGround(rainy){
   var nearC = rainy ? [98, 106, 116] : [132, 143, 155];
   var s;
   for (s = -1; s <= 1; s += 2){
-    var pN = P(s * 4.95, BASE, 2.2), pN2 = P(s * 240, BASE, 2.2);
-    var pF = P(s * 4.95, BASE, 1200), pF2 = P(s * 380, BASE, 1200);
-    if (!isFinite(pN[0]) || !isFinite(pF[0])) continue;
+    var eA = [], eB = [];
+    for (var gi = 0; gi < BSAMP.length; gi++){
+      eA.push(P(s * 4.95, BASE, BSAMP[gi]));
+      eB.push(P(s * (BSAMP[gi] < 300 ? 240 : 380), BASE, BSAMP[gi]));
+    }
+    if (!isFinite(eA[0][0]) || !isFinite(eA[eA.length - 1][0])) continue;
     ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(pN[0], pN[1]); ctx.lineTo(pN2[0], pN2[1]);
-    ctx.lineTo(pF2[0], pF2[1]); ctx.lineTo(pF[0], pF[1]);
-    ctx.closePath();
+    stripPoly(eA, eB);
     ctx.clip();
     /* 屏幕空间竖直渐变：远近过渡完全连续，不会出现横向色条 */
-    var yF = pF[1], yN = Math.max(pN[1], pF[1] + 1);
+    var yF = eA[eA.length - 1][1], yN = Math.max(eA[0][1], yF + 1);
     var g = ctx.createLinearGradient(0, yF, 0, yN);
     /* 顶端渐隐到全透明：地面没有“到头”的硬边，而是融进雾里 */
     g.addColorStop(0.00, 'rgba(' + hazeD[0] + ',' + hazeD[1] + ',' + hazeD[2] + ',0)');
@@ -200,23 +221,22 @@ function drawCityGround(rainy){
 
 /* 高架桥的桥身外侧面：把桥面边缘封到地面，避免“桥旁边是透明的” */
 function drawBridgeSide(rainy){
-  var zA = 2.0, zB = 460;
   var DEP = isMag() ? 1.15 : 2.6;                // 梁体高度（磁浮导轨浅，只留一道边）
   var cTop = rainy ? [150, 158, 168] : [176, 185, 195];
   var cBot = rainy ? [86, 94, 104] : [112, 121, 132];
   var xs = [-5.15, 5.0], i;
   for (i = 0; i < 2; i++){
     var x = xs[i];
-    var a = P(x, 0, zA), b = P(x, 0, zB),
-        c = P(x, -DEP, zB), d = P(x, -DEP, zA);
-    if (!isFinite(a[0]) || !isFinite(c[0])) continue;
+    var tA = [], tB = [];
+    for (var si = 0; si < BSAMP.length; si++){
+      tA.push(P(x, 0, BSAMP[si]));
+      tB.push(P(x, -DEP, BSAMP[si]));
+    }
+    if (!isFinite(tA[0][0]) || !isFinite(tB[tB.length - 1][0])) continue;
     ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
-    ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
-    ctx.closePath();
+    stripPoly(tA, tB);
     /* 竖向渐变：靠近桥面亮、往下渐变到暗，读起来是一块有厚度的梁而不是白墙 */
-    var g = ctx.createLinearGradient(0, a[1], 0, c[1]);
+    var g = ctx.createLinearGradient(0, tA[0][1], 0, tB[0][1]);
     g.addColorStop(0.00, 'rgb(' + cTop[0] + ',' + cTop[1] + ',' + cTop[2] + ')');
     g.addColorStop(0.55, 'rgb(' + Math.round((cTop[0] + cBot[0]) / 2) + ',' +
                                 Math.round((cTop[1] + cBot[1]) / 2) + ',' +
@@ -318,4 +338,17 @@ function drawCityBuildings(rainy){
       ctx.globalAlpha = 1;
     }
   }
+}
+
+
+/* 弯道上几何切片用的距离序列（近密远疏）与条带多边形工具 */
+var BSAMP = [2.0, 2.6, 3.4, 4.4, 5.8, 7.5, 9.6, 12, 15.5, 20, 26, 34, 44, 57, 73, 94, 121, 157, 204, 264, 340, 460];
+
+function stripPoly(ptsA, ptsB){
+  if (!ptsA.length || !ptsB.length) return;
+  ctx.beginPath();
+  ctx.moveTo(ptsA[0][0], ptsA[0][1]);
+  for (var i = 1; i < ptsA.length; i++) ctx.lineTo(ptsA[i][0], ptsA[i][1]);
+  for (var j = ptsB.length - 1; j >= 0; j--) ctx.lineTo(ptsB[j][0], ptsB[j][1]);
+  ctx.closePath();
 }
