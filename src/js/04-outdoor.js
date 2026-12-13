@@ -29,7 +29,7 @@ function drawOutdoor(over){
   drawCityGround(rainy);
 
   /* 高架桥桥面：整片白色砖瓦 + 一条连续渐变（不再按段切线，避免出现分割线） */
-  var DZ0 = 2.0, DZ1 = 96;
+  var DZ0 = 2.0, DZ1 = 460;   // 与护栏、桥身、钢轨统一到同一远端，避免出现横截面
   var dA = P(-5.15, 0.0, DZ0), dB = P(-5.15, 0.0, DZ1),
       dC = P(5.0, 0.0, DZ1), dc = P(5.0, 0.0, DZ0);
   quad4p(dA, dB, dC, dc, rainy ? 'rgb(212,216,221)' : 'rgb(234,236,239)', 1);
@@ -58,7 +58,7 @@ function drawOutdoor(over){
   /* 砖缝：纵向按 x 定，横向按世界里程定，随车滚动 */
   var DKI = rainy ? 0.34 : 0.26;
   for (var bxp = -4.55; bxp <= 4.5; bxp += 1.15){
-    var ba = P(bxp, 0.004, 2.2), bb = P(bxp, 0.004, 96);
+    var ba = P(bxp, 0.004, 2.2), bb = P(bxp, 0.004, 120);
     ctx.globalAlpha = DKI * 0.7;
     ctx.strokeStyle = '#9aa6b2';
     ctx.lineWidth = 1;
@@ -69,7 +69,7 @@ function drawOutdoor(over){
     var wz2 = wbd + kb * 2.0;
     var zb2 = wz2 - game.dist;
     if (zb2 < 2.0) continue;
-    if (zb2 > 96) break;
+    if (zb2 > 120) break;
     var c1b = P(-5.15, 0.004, zb2), c2b = P(5.0, 0.004, zb2);
     ctx.globalAlpha = DKI * (1 - ((zb2 - 2) / 94) * 0.55);
     ctx.strokeStyle = '#9aa6b2';
@@ -96,17 +96,17 @@ function drawOutdoor(over){
   /* 高架桥护栏：墙身连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走
      磁浮段没有栅栏，只剩一道很低的女儿墙 */
   var FEN = isMag() ? 0.18 : 1.20, FTOP = isMag() ? 0.26 : 1.34;
-  quad4p(P(-5.15, 0, 2), P(-5.15, FEN, 2), P(-5.15, FEN, 96), P(-5.15, 0, 96), 'rgba(210,217,224,0.97)', 1);
-  quad4p(P(-5.15, FEN, 2), P(-5.15, FTOP, 2), P(-5.15, FTOP, 96), P(-5.15, FEN, 96), 'rgba(176,186,196,0.97)', 1);
-  quad4p(P(5.0, 0, 2), P(5.0, FEN, 2), P(5.0, FEN, 96), P(5.0, 0, 96), 'rgba(203,210,218,0.97)', 1);
-  quad4p(P(5.0, FEN, 2), P(5.0, FTOP, 2), P(5.0, FTOP, 96), P(5.0, FEN, 96), 'rgba(168,178,188,0.97)', 1);
+  quad4p(P(-5.15, 0, 2), P(-5.15, FEN, 2), P(-5.15, FEN, DZ1), P(-5.15, 0, DZ1), 'rgba(210,217,224,0.97)', 1);
+  quad4p(P(-5.15, FEN, 2), P(-5.15, FTOP, 2), P(-5.15, FTOP, DZ1), P(-5.15, FEN, DZ1), 'rgba(176,186,196,0.97)', 1);
+  quad4p(P(5.0, 0, 2), P(5.0, FEN, 2), P(5.0, FEN, DZ1), P(5.0, 0, DZ1), 'rgba(203,210,218,0.97)', 1);
+  quad4p(P(5.0, FEN, 2), P(5.0, FTOP, 2), P(5.0, FTOP, DZ1), P(5.0, FEN, DZ1), 'rgba(168,178,188,0.97)', 1);
   var SEGP = 6.0;
   var wp0 = Math.floor((game.dist + 2.0) / SEGP) * SEGP;
   ctx.strokeStyle = 'rgba(126,138,150,0.55)';
   for (var kp = 0; kp < 20; kp++){
     var wz = wp0 + kp * SEGP;
     var zj = Math.max(wz - game.dist, 2.0);
-    if (zj > 90) break;
+    if (zj > 150) break;
     var lwj = Math.max(1, 0.05 * FOCAL / zj);
     if (isMag()) continue;
     var jt = P(-5.15, 0.02, zj), jb = P(-5.15, 1.34, zj);
@@ -200,7 +200,7 @@ function drawCityGround(rainy){
 
 /* 高架桥的桥身外侧面：把桥面边缘封到地面，避免“桥旁边是透明的” */
 function drawBridgeSide(rainy){
-  var zA = 2.0, zB = 430;
+  var zA = 2.0, zB = 460;
   var DEP = isMag() ? 1.15 : 2.6;                // 梁体高度（磁浮导轨浅，只留一道边）
   var cTop = rainy ? [150, 158, 168] : [176, 185, 195];
   var cBot = rainy ? [86, 94, 104] : [112, 121, 132];
