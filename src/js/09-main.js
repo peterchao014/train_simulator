@@ -40,7 +40,7 @@ function frame(ts){
   var bob = Math.sin(ts * 0.009) * gH * 0.003 * Math.min(1, game.v / 12);
   cyS = baseCY + bob;
   camOff = OFF(game.dist);
-  BEND_F = clamp(envAt(game.dist + 2), 0, 1);   // 隧道里不弯，露天才弯
+  BEND_F = 1;   // 线路走向始终一致：不分隧道/露天，都是同一条右弯
 
   // 站台区间：从停车标向后（里程更小的一侧）延伸约一列车长，停车标就在站台末端
   if (game.finalRun){
