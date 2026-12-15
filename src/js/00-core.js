@@ -54,22 +54,55 @@ function txt(s, x, y, size, color, align, weight){
 
 /* 线路中心线偏移（缓和的 S 弯，制造真实曲线感） */
 
-/* 线路走向：不再左右蜿蜒，改成一直向右的常曲率弯 */
+/* 旧的整体横移（现已不用，保留接口） */
 function OFF(d){ return 0; }
 
-/* 常曲率右弯：相对相机的横向偏移 = κ·z²/2（米）。
-   每帧以相机切线为基准重新计算，所以不会随里程累积偏移。 */
-var CURV = 1 / 1000;
-var BEND_F = 1;                       // 0=隧道内（不弯） 1=露天
-function bendAt(z){
-  var k = CURV * BEND_F;
-  /* 终点段：从最后一站起改走直线（沿弯道切线继续延伸） */
-  if (game.finalRun){
-    var zs = game.straightFrom - game.dist;
-    if (zs < 0) zs = 0;
-    if (z > zs) return 0.5 * k * zs * zs + k * zs * (z - zs);
+/* 线路走向：曲率随里程缓慢变化——有直道，也有随机左右的弯 */
+var KMAX = 1 / 820;                 // 最大曲率（半径约 950 m）
+var B_N = 64, B_ZMAX = 280;         // 曲率积分表：0..280 m，64 段
+var BENDS = new Float64Array(B_N + 2);
+
+/* 某里程处的曲率：几条长波正弦叠加 + 一段“直道”死区，进出弯用平滑过渡 */
+function curvAt(w){
+  var t = w * 0.001;
+  var v = 0.62 * Math.sin(t * 1.35 + 0.4) +
+          0.46 * Math.sin(t * 2.70 + 2.3) +
+          0.30 * Math.sin(t * 5.10 + 4.1);
+  var a = Math.abs(v);
+  if (a < 0.30) return 0;                       // 这一段是直的
+  var q = Math.min(1, (a - 0.30) / 0.72);
+  q = q * q * (3 - 2 * q);                      // 平滑进出弯
+  return (v < 0 ? -1 : 1) * q * KMAX;
+}
+
+/* 每帧按当前里程把曲率积分成横向偏移表（相对相机） */
+function buildBend(){
+  var step = B_ZMAX / B_N, i, k, acc = 0, slope = 0;
+  BENDS[0] = 0;
+  for (i = 0; i < B_N; i++){
+    var u = (i + 0.5) * step;
+    var w = game.dist + u;
+    k = (game.finalRun && w > game.straightFrom) ? 0 : curvAt(w);
+    acc += slope * step + 0.5 * k * step * step;
+    slope += k * step;
+    BENDS[i + 1] = acc;
   }
-  return 0.5 * k * z * z;
+  BENDS[B_N + 1] = acc + slope * step;
+}
+
+/* 相对相机的横向偏移（米）：表内线性插值，超出范围按末端斜率延长 */
+var BEND_F = 1;                     // 0=隧道内（不弯） 1=露天
+function bendAt(z){
+  if (!(z > 0)) return 0;
+  var step = B_ZMAX / B_N;
+  var f = z / step, i = Math.floor(f);
+  var v;
+  if (i >= B_N) v = BENDS[B_N + 1];
+  else {
+    var t = f - i;
+    v = BENDS[i] * (1 - t) + BENDS[i + 1] * t;
+  }
+  return v * BEND_F;
 }
 
 /* 透视投影：局部横向坐标 lx、相对地面高度 y、前方距离 z */
