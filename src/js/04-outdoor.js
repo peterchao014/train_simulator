@@ -28,6 +28,9 @@ function drawOutdoor(over){
   /* 桥下的城市地面（先铺地，楼才站得住） */
   drawCityGround(rainy);
 
+  /* 线路两侧的三维建筑：先画，后面的桥面、侧廊、护栏都压在它上面 */
+  drawCityBuildings(rainy);
+
   /* 桥面、护栏都按同一组距离切片绘制：线路是常曲率右弯，
      切片足够密才不会把弧线拉成直线楔形 */
   var dl = [], dr = [], i2;
@@ -84,8 +87,6 @@ function drawOutdoor(over){
   }
   ctx.globalAlpha = 1;
 
-  /* 线路两侧的三维建筑：世界里程锚定，随车滚动 */
-  drawCityBuildings(rainy);
   /* 高架桥外侧面：把桥面边缘到地面之间封住，不再透出天空 */
   drawBridgeSide(rainy);
 
