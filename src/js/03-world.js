@@ -105,17 +105,19 @@ function drawBands(){
   }
 }
 
+var BED_X = 2.78;    // 轨道床半宽：与两侧墙面（±2.80）对称贴合
+
 function drawFloor(){
   var zl = [1.12, 1.4, 1.8, 2.4, 3.2, 4.3, 5.8, 7.8, 10.5, 14, 19, 26, 36, 50, 68, 84, 115, 155, 210, 250];
   var i, p, leftTop = null;
   ctx.beginPath();
   for (i = 0; i < zl.length; i++){
-    p = P(-2.70, 0.01, zl[i]);
+    p = P(-BED_X, 0.01, zl[i]);
     if (i === 0){ leftTop = p; ctx.moveTo(p[0], p[1]); }
     else ctx.lineTo(p[0], p[1]);
   }
   for (i = zl.length - 1; i >= 0; i--){
-    p = P(3.2, 0.01, zl[i]);
+    p = P(BED_X, 0.01, zl[i]);
     ctx.lineTo(p[0], p[1]);
   }
   ctx.closePath();

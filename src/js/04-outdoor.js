@@ -35,8 +35,8 @@ function drawOutdoor(over){
      切片足够密才不会把弧线拉成直线楔形 */
   var dl = [], dr = [], i2;
   for (i2 = 0; i2 < BSAMP.length; i2++){
-    dl.push(P(-5.15, 0.0, BSAMP[i2]));
-    dr.push(P(5.0, 0.0, BSAMP[i2]));
+    dl.push(P(-DECK_X, 0.0, BSAMP[i2]));
+    dr.push(P(DECK_X, 0.0, BSAMP[i2]));
   }
   stripPoly(dl, dr);
   ctx.fillStyle = rainy ? 'rgb(212,216,221)' : 'rgb(234,236,239)';
@@ -66,7 +66,7 @@ function drawOutdoor(over){
   var bxp, bi;
   ctx.strokeStyle = '#9aa6b2';
   ctx.lineWidth = 1;
-  for (bxp = -4.55; bxp <= 4.5; bxp += 1.15){
+  for (bxp = -4.6; bxp <= 4.61; bxp += 1.15){
     ctx.globalAlpha = DKI * 0.7;
     ctx.beginPath();
     for (bi = 0; bi < BSAMP.length; bi++){
@@ -81,7 +81,7 @@ function drawOutdoor(over){
     var zb2 = wz2 - game.dist;
     if (zb2 < 2.0) continue;
     if (zb2 > 120) break;
-    var c1b = P(-5.15, 0.004, zb2), c2b = P(5.0, 0.004, zb2);
+    var c1b = P(-DECK_X, 0.004, zb2), c2b = P(DECK_X, 0.004, zb2);
     ctx.globalAlpha = DKI * (1 - ((zb2 - 2) / 94) * 0.55);
     ctx.beginPath(); ctx.moveTo(c1b[0], c1b[1]); ctx.lineTo(c2b[0], c2b[1]); ctx.stroke();
   }
@@ -96,7 +96,7 @@ function drawOutdoor(over){
   /* 高架桥护栏：墙身沿弯线连续，接缝按世界里程锚定 —— 列车前进时接缝跟着走
      磁浮段没有栅栏，只剩一道很低的女儿墙 */
   var FEN = isMag() ? 0.18 : 1.20, FTOP = isMag() ? 0.26 : 1.34;
-  var xs = [-5.15, 5.0], xi;
+  var xs = [-DECK_X, DECK_X], xi;
   for (xi = 0; xi < 2; xi++){
     var xw = xs[xi];
     var pa = [], pb = [], pc = [];
@@ -122,10 +122,10 @@ function drawOutdoor(over){
     if (zj > 150) break;
     var lwj = Math.max(1, 0.05 * FOCAL / zj);
     if (isMag()) continue;
-    var jt = P(-5.15, 0.02, zj), jb = P(-5.15, 1.34, zj);
+    var jt = P(-DECK_X, 0.02, zj), jb = P(-DECK_X, 1.34, zj);
     ctx.lineWidth = lwj;
     ctx.beginPath(); ctx.moveTo(jt[0], jt[1]); ctx.lineTo(jb[0], jb[1]); ctx.stroke();
-    jt = P(5.0, 0.02, zj); jb = P(5.0, 1.34, zj);
+    jt = P(DECK_X, 0.02, zj); jb = P(DECK_X, 1.34, zj);
     ctx.beginPath(); ctx.moveTo(jt[0], jt[1]); ctx.lineTo(jb[0], jb[1]); ctx.stroke();
   }
 
@@ -187,7 +187,7 @@ function drawCityGround(rainy){
   for (s = -1; s <= 1; s += 2){
     var eA = [], eB = [];
     for (var gi = 0; gi < GSAMP.length; gi++){
-      eA.push(P(s * 4.95, BASE, GSAMP[gi]));
+      eA.push(P(s * DECK_X, BASE, GSAMP[gi]));
       eB.push(P(s * (GSAMP[gi] < 300 ? 240 : 380), BASE, GSAMP[gi]));
     }
     if (!isFinite(eA[0][0]) || !isFinite(eA[eA.length - 1][0])) continue;
@@ -216,7 +216,7 @@ function drawBridgeSide(rainy){
   var DEP = isMag() ? 1.15 : 2.6;                // 梁体高度（磁浮导轨浅，只留一道边）
   var cTop = rainy ? [150, 158, 168] : [176, 185, 195];
   var cBot = rainy ? [86, 94, 104] : [112, 121, 132];
-  var xs = [-5.15, 5.0], i;
+  var xs = [-DECK_X, DECK_X], i;
   for (i = 0; i < 2; i++){
     var x = xs[i];
     var tA = [], tB = [];
@@ -347,6 +347,9 @@ function drawCityBuildings(rainy, minZ){
   }
 }
 
+
+/* 桥面半宽：左右完全对称 */
+var DECK_X = 5.15;
 
 /* 弯道上几何切片用的距离序列（近密远疏）与条带多边形工具 */
 var BSAMP = [2.0, 2.6, 3.4, 4.4, 5.8, 7.5, 9.6, 12, 15.5, 20, 26, 34, 44, 57, 73, 94, 121, 157, 204, 250];
